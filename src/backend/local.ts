@@ -15,7 +15,7 @@
 // to call them, what to throw away, lived in builder.py and threw here - and
 // it is at the foot of this file now.
 
-import { isDiy } from "../core/types.js";
+import { isApp, isDiy } from "../core/types.js";
 import type { AzureAsk, AzureState, Layout, OfferedVoice, Settings, VoiceList,
   WantedSettings } from "../core/types.js";
 import * as obf from "../data/obf.js";
@@ -23,6 +23,9 @@ import { isBackup, readOneCollection } from "../data/backup.js";
 import type { Backup, StoredSymbol } from "../data/backup.js";
 import * as appPackage from "../data/app_package.js";
 import * as devicePackage from "../data/device_package.js";
+import * as metatalk from "../data/metatalk.js";
+import { readZip, ZipUnreadable, zipBytes } from "../data/zip.js";
+import { toBase64 } from "../data/base64.js";
 import { bakeImage, bakeSound } from "../data/app_assets.js";
 import { ENCODER_RATE } from "../data/opus.js";
 import { DEVICE_SAMPLE_RATE } from "../data/audio_format.js";
@@ -1115,6 +1118,54 @@ export async function importBoard(file): Promise<ReadFile> {
       // this function guessing which half the person meant.
     }
     if (isBackup(parsed)) return readOneCollection(parsed as Backup);
+  } else {
+    const vocabulary = await readVocabularyFile(bytes);
+    if (vocabulary) return vocabulary;
   }
   return { layout: await obf.importObz(bytes, name), name: "", symbols: [] };
+}
+
+/** A zip that is a MetaTalk vocabulary, as a tablet Sammlung - or null for
+ *  any other zip, which is then an .obz's to answer for.
+ *
+ *  An encrypted zip is the exception and is refused here rather than passed
+ *  on: an .obz is never encrypted, and an .mt50 is - so "is not a readable
+ *  .obz" would be the wrong file's reason. */
+async function readVocabularyFile(bytes: Uint8Array<ArrayBuffer>): Promise<ReadFile | null> {
+  let members: Map<string, Uint8Array<ArrayBuffer>>;
+  try {
+    members = await readZip(bytes);
+  } catch (error) {
+    if (error instanceof ZipUnreadable && error.reason === "encrypted") throw error;
+    return null;
+  }
+  if (!metatalk.isVocabulary(members)) return null;
+  const read = metatalk.readVocabulary(members);
+  return {
+    layout: read.layout,
+    name: read.name,
+    symbols: read.pictures.map(({ name, bytes: data }) => ({ name, data: toBase64(data) })),
+  };
+}
+
+/**
+ * The open Sammlung as the MetaTalk vocabulary it was read from, edits and all.
+ *
+ * Only a Sammlung that came out of an .mt40 has one: what makes a vocabulary
+ * MetaTalk's is mostly the parts the editor never shows - the lexicon behind a
+ * key, the base vocabulary it sits on - and those come from the file it was
+ * read from (data/metatalk.ts). Pictures are written as MetaTalk names where
+ * they are METACOM and as files beside the key otherwise; `missing` counts the
+ * ones that could be neither, for the same reason exportAppPackage() counts.
+ */
+export async function exportVocabulary(name: string): Promise<{ blob: Blob; missing: number }> {
+  const layout = (await store.readLayout()).layout;
+  if (!layout || !isApp(layout)) {
+    throw new metatalk.MetaTalkRefused("not-from-metatalk", "this is not a tablet Sammlung");
+  }
+  const written = await metatalk.writeVocabulary(layout, name, sourceBytes);
+  return {
+    blob: new Blob([await zipBytes(written.members)], { type: "application/zip" }),
+    missing: written.missing,
+  };
 }

@@ -16,6 +16,8 @@
 
 import { createCollection, importBoard, useCollection } from "../backend/index.js";
 import { addSymbols, NOT_ONE, TOO_NEW } from "../data/backup.js";
+import { MetaTalkRefused } from "../data/metatalk.js";
+import { ZipUnreadable } from "../data/zip.js";
 import { load } from "../core/save.js";
 import { paintCollections } from "./collections.js";
 import { t } from "../core/texts.js";
@@ -57,11 +59,15 @@ export const adopted = ({ name, pictures }: Adopted): string => pictures
 /**
  * Why it would not go in.
  *
- * The two codes data/backup.ts throws, and everything else as itself. A file
- * from a later vorlaut and a file holding nine Sammlungen are different
- * problems with different answers, and "import failed" for both is a dead end.
+ * The two codes data/backup.ts throws, the two ways a MetaTalk file is not one
+ * this can read, and everything else as itself. A file from a later vorlaut and
+ * a file holding nine Sammlungen are different problems with different
+ * answers, and "import failed" for both is a dead end.
  */
 export function refusal(error: unknown): string {
+  // MetaTalk's .mt50 is encrypted, and the answer is the other file it writes.
+  if (error instanceof ZipUnreadable && error.reason === "encrypted") return t("ui.metatalk_encrypted");
+  if (error instanceof MetaTalkRefused) return t("ui.metatalk_unreadable", { error: reason(error) });
   const code = error instanceof Error ? error.message : "";
   if (code === TOO_NEW) return t("ui.data_too_new");
   if (code === NOT_ONE) {

@@ -1,0 +1,313 @@
+import { describe, expect, it } from "vitest";
+import { readZip, ZipUnreadable, zipBytes, type ZipMember } from "../../src/data/zip.js";
+import {
+  MetaTalkRefused, PACKAGE_INFO, readVocabulary, vocabularyFileName, writeVocabulary,
+} from "../../src/data/metatalk.js";
+import type { AppButton, AppLayout } from "../../src/core/types.js";
+
+/* MetaTalk vocabularies in and out.
+ *
+ * The promise data/metatalk.ts makes is narrow and the tests are about it: a
+ * vocabulary read and written back is the vocabulary it was, and an edit
+ * changes the keys it is about and nothing else. A lexicon key rebuilt from
+ * the four things a button knows would still speak - and would have lost its
+ * grammar popup, which nobody would notice until the talker was in use.
+ *
+ * The fixture is written here rather than kept as a file: a real vocabulary is
+ * somebody's board drawn in METACOM, and neither belongs in this repository.
+ * It is small and it has one of each thing - a lexicon key, a key with text of
+ * its own, a link, a speak-and-go link, a key with its own picture and
+ * recording, an empty key in a colour, and a page shorter than the grid.
+ */
+
+const VOCAB = "AAAAAAAA-0000-4000-8000-000000000001";
+const FAV = "FAV00000-0000-4000-8000-000000000000";
+const MAIN = "MAIN0000-0000-4000-8000-000000000000";
+const FOOD = "F00D0000-0000-4000-8000-000000000000";
+const SHORT = "5H0R7000-0000-4000-8000-000000000000";
+const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3]);
+const CAF = new Uint8Array([0x63, 0x61, 0x66, 0x66, 9, 9]);
+
+const lexicon = (id: string, word: string, type: string, picName: string) => ({
+  actionType: { rawValue: 1 }, colorType: { rawValue: 0 }, displayText: word,
+  hasCustomImage: false, hasCustomText: false, id, isAudioOn: false, isKeyOn: true,
+  lang: { rawValue: 0 }, picName, term: word.toUpperCase(),
+  termWithForm: `${type}::${word.toUpperCase()}##BASE`, wordForm: "BASE", wordType: type,
+});
+const own = (id: string, label: string, over: Record<string, unknown> = {}) => ({
+  wordType: "NONE", hasCustomText: true, target: "@", customWordAndSpeechForms: [[label]],
+  displayText: label, picName: "@", customSpeechText: label, actionType: { rawValue: 1 },
+  term: "", colorType: { rawValue: 0 }, id, customDisplayText: label, isAudioOn: false,
+  termWithForm: "FUNC::M_EMPTY", hasCustomImage: false, isKeyOn: true, ...over,
+});
+const empty = (id: string, color?: string) => ({
+  wordType: "FUNC", hasCustomText: false, target: "@", displayText: "@", picName: "@",
+  actionType: { rawValue: 0 }, termWithForm: "@", id, isKeyOn: true,
+  ...(color ? { customColorString: color } : {}),
+});
+const link = (id: string, label: string, target: string, speak = false) =>
+  own(id, label, { actionType: { rawValue: speak ? 4 : 3 }, target, colorType: { rawValue: 10 } });
+
+/** Twenty-four keys, row-major over the six columns right of the favourites. */
+const full = (keys: Record<number, object>) =>
+  Array.from({ length: 24 }, (_, at) => keys[at] ?? empty(`E-${at}`));
+
+const mainKeys = full({
+  0: lexicon("K-BANANE", "Banane", "N", "banane"),
+  1: own("K-SAFT", "Saft", { customSpeechText: "einen Saft" }),
+  2: link("K-ESSEN", "Essen", "Essen"),
+  3: link("K-ICH", "ich", "Kurz", true),
+  4: own("K-ICON", "Bild", { hasCustomImage: true, isAudioOn: true, picName: "M_empty" }),
+  5: empty("E-BLUE", "D9E9FDFF"),
+  6: link("K-GONE", "Weg", "Unterhaltung"),
+});
+
+const pages = {
+  [FAV]: { name: "_Favorites", keys: [
+    lexicon("F-OKAY", "okay", "EXTRA_LW", "okay"),
+    link("F-HOME", "Home", "_MAIN"),
+    empty("F-E2"), empty("F-E3"),
+  ] },
+  [MAIN]: { name: "_MAIN", keys: mainKeys },
+  [FOOD]: { name: "Essen", keys: full({ 0: lexicon("K-APFEL", "Apfel", "N", "apfel") }) },
+  [SHORT]: { name: "Kurz", keys: [lexicon("K-GEHEN", "gehen", "V", "gehen")] },
+};
+
+const encode = (value: unknown) => new TextEncoder().encode(JSON.stringify(value));
+
+function fixtureMembers(): ZipMember[] {
+  const dir = `Package/Vocab_${VOCAB}/`;
+  return [
+    { name: PACKAGE_INFO, data: encode({
+      packageVersion: "4.0", packageType: "vocab",
+      vocabInfo: { format: "4x7", lang: "de", id: VOCAB, baseVocabID: "BASE", version: "4.0",
+                   template: "keyGrid", name: "Probe.4x7" },
+    }) },
+    { name: `${dir}Vocab.json`, data: encode({ pageInfoArray: Object.entries(pages).map(
+      ([id, { name }]) => ({ pageType: "page", id, lang: "de", name, template: "keyGrid", version: "4.0" })) }) },
+    ...Object.entries(pages).map(([id, { keys }]) => ({
+      name: `${dir}Page_${id}/Page.json`, data: encode({ keyArray: keys }) })),
+    { name: `${dir}Page_${MAIN}/KP_K-ICON.png`, data: PNG, deflate: false },
+    { name: `${dir}Page_${MAIN}/KA_K-ICON.caf`, data: CAF, deflate: false },
+  ];
+}
+
+const fixture = async () => readZip(await zipBytes(fixtureMembers()));
+
+/** Read, then held the way the store holds a layout: as JSON. */
+async function read() {
+  const vocabulary = readVocabulary(await fixture());
+  const pictures = new Map(vocabulary.pictures.map((one) => [one.name, one.bytes]));
+  return {
+    ...vocabulary,
+    layout: JSON.parse(JSON.stringify(vocabulary.layout)) as AppLayout,
+    pictureBytes: async (reference: string) => pictures.get(reference) ?? null,
+  };
+}
+
+/** Written, zipped and unzipped again, as JSON documents and bytes by name. */
+async function written(layout: AppLayout, pictureBytes: (r: string) => Promise<Uint8Array<ArrayBuffer> | null>) {
+  const out = await writeVocabulary(layout, "Probe.4x7", pictureBytes);
+  const members = await readZip(await zipBytes(out.members));
+  const json = (name: string) => JSON.parse(new TextDecoder().decode(members.get(name)!));
+  const page = (id: string) => json(`Package/Vocab_${VOCAB}/Page_${id}/Page.json`).keyArray;
+  return { out, members, json, page };
+}
+
+const buttonOn = (layout: AppLayout, page: string, label: string): AppButton =>
+  layout.pages.find((one) => one.id === page)!.buttons.find((one) => one.label === label)!;
+
+describe("reading a vocabulary", () => {
+  it("is a tablet Sammlung of the vocabulary's own grid", async () => {
+    const { layout, name } = await read();
+    expect(name).toBe("Probe.4x7");
+    expect(layout.grid).toEqual({ rows: 4, columns: 7 });
+    expect(layout.pages.map((page) => page.name)).toEqual(["_MAIN", "Essen", "Kurz"]);
+    expect(layout.home).toBe(MAIN);
+    expect(layout.symbolSource).toBe("metacom");
+  });
+
+  it("puts the favourites in the column that stays", async () => {
+    const { layout } = await read();
+    expect(layout.firstColumn!.map((one) => [one.label, one.row, one.col]))
+      .toEqual([["okay", 0, 0], ["Home", 1, 0]]);
+    expect(layout.firstColumn![1]!.act).toEqual({ kind: "goto", page: MAIN });
+  });
+
+  it("reads each kind of key as the button it is", async () => {
+    const { layout } = await read();
+    const main = layout.pages[0]!;
+    expect(main.buttons.map((one) => one.label)).toEqual(["Banane", "Saft", "Essen", "ich", "Bild", "Weg"]);
+
+    const banane = buttonOn(layout, MAIN, "Banane");
+    expect(banane).toMatchObject({ row: 0, col: 1, symbol: "metacom:banane", wordClass: "noun",
+                                   act: { kind: "append" } });
+    expect(buttonOn(layout, MAIN, "Saft").vocalization).toBe("einen Saft");
+    expect(buttonOn(layout, MAIN, "Essen").act).toEqual({ kind: "goto", page: FOOD });
+    expect(buttonOn(layout, MAIN, "ich").act).toEqual({ kind: "goto", page: SHORT, alsoAppend: true });
+    expect(buttonOn(layout, MAIN, "Bild").symbol).toBe("KP_K-ICON.png");
+    // A link to a page this vocabulary does not hold has nowhere to point.
+    expect(buttonOn(layout, MAIN, "Weg").act).toEqual({ kind: "append" });
+  });
+
+  it("brings its own pictures and keeps its recordings", async () => {
+    const { layout, pictures } = await read();
+    expect(pictures).toEqual([{ name: "KP_K-ICON.png", bytes: PNG }]);
+    expect(Object.keys(layout.metatalk!.recordings)).toEqual(["KA_K-ICON.caf"]);
+  });
+
+  it("makes no button of an empty key", async () => {
+    const { layout } = await read();
+    expect(layout.pages[0]!.buttons).toHaveLength(6);
+    expect(layout.pages[0]!.metatalk!.rest.map((one) => one.index)).toContain(5);
+  });
+});
+
+describe("writing it back", () => {
+  it("is the vocabulary it was read from, when nothing was edited", async () => {
+    const { layout, pictureBytes } = await read();
+    const { members, out } = await written(layout, pictureBytes);
+    const original = await fixture();
+    expect(out.missing).toBe(0);
+    expect([...members.keys()].sort()).toEqual([...original.keys()].sort());
+    for (const [name, bytes] of original) {
+      const back = members.get(name)!;
+      if (name.endsWith(".json")) {
+        expect(JSON.parse(new TextDecoder().decode(back)), name)
+          .toEqual(JSON.parse(new TextDecoder().decode(bytes)));
+      } else {
+        expect([...back], name).toEqual([...bytes]);
+      }
+    }
+  });
+
+  it("keeps a short page short", async () => {
+    const { layout, pictureBytes } = await read();
+    expect((await written(layout, pictureBytes)).page(SHORT)).toHaveLength(1);
+  });
+
+  it("turns an edited lexicon key into one with its own text, and only that key", async () => {
+    const { layout, pictureBytes } = await read();
+    buttonOn(layout, MAIN, "Banane").label = "Bananen";
+    const keys = (await written(layout, pictureBytes)).page(MAIN);
+
+    expect(keys[0]).toMatchObject({
+      id: "K-BANANE", hasCustomText: true, displayText: "Bananen", customDisplayText: "Bananen",
+      customSpeechText: "Bananen", wordType: "NONE", term: "", picName: "banane",
+    });
+    expect(keys.slice(1)).toEqual(mainKeys.slice(1));
+  });
+
+  it("edits a key with its own text in place, keeping what the edit left alone", async () => {
+    const { layout, pictureBytes } = await read();
+    const essen = buttonOn(layout, MAIN, "Essen");
+    essen.metatalk = { ...essen.metatalk, customSpeechText: "", wordType: "FUNC" };
+    essen.label = "Mittag";
+    const [, , key] = (await written(layout, pictureBytes)).page(MAIN);
+    expect(key).toEqual({
+      ...mainKeys[2], wordType: "FUNC", displayText: "Mittag", customDisplayText: "Mittag",
+      customSpeechText: "", customWordAndSpeechForms: [["Mittag"]],
+    });
+  });
+
+  it("keeps a recording while the key says the same, and drops it once it does not", async () => {
+    const { layout, pictureBytes } = await read();
+    const bild = buttonOn(layout, MAIN, "Bild");
+    Object.assign(bild, { label: "Foto", vocalization: "Bild" });
+    expect((await written(layout, pictureBytes)).page(MAIN)[4]).toMatchObject({ isAudioOn: true });
+    bild.vocalization = "";
+    expect((await written(layout, pictureBytes)).page(MAIN)[4]).toMatchObject({ isAudioOn: false });
+  });
+
+  it("keeps a lexicon key when only its picture changes", async () => {
+    const { layout, pictureBytes } = await read();
+    buttonOn(layout, MAIN, "Banane").symbol = "metacom:banane2";
+    const [key] = (await written(layout, pictureBytes)).page(MAIN);
+    expect(key).toEqual({ ...mainKeys[0], picName: "banane2" });
+  });
+
+  it("follows a page that was renamed", async () => {
+    const { layout, pictureBytes } = await read();
+    layout.pages[1]!.name = "Mittagessen";
+    const { page, json } = await written(layout, pictureBytes);
+    expect(page(MAIN)[2]).toEqual({ ...mainKeys[2], target: "Mittagessen" });
+    expect(json(`Package/Vocab_${VOCAB}/Vocab.json`).pageInfoArray[2].name).toBe("Mittagessen");
+  });
+
+  it("writes a new button as a key of its own, in the link colour when it leads", async () => {
+    const { layout, pictureBytes } = await read();
+    layout.pages[0]!.buttons.push({
+      id: "new-button", row: 0, col: 6, label: "Obst", vocalization: "",
+      symbol: "metacom:obst", wordClass: "", act: { kind: "goto", page: FOOD },
+    });
+    const key = (await written(layout, pictureBytes)).page(MAIN)[5];
+    expect(key).toMatchObject({
+      id: "NEW-BUTTON", hasCustomText: true, displayText: "Obst", picName: "obst",
+      actionType: { rawValue: 3 }, target: "Essen", colorType: { rawValue: 10 },
+    });
+  });
+
+  it("empties the cell of a deleted button", async () => {
+    const { layout, pictureBytes } = await read();
+    const main = layout.pages[0]!;
+    main.buttons = main.buttons.filter((one) => one.label !== "Saft");
+    expect((await written(layout, pictureBytes)).page(MAIN)[1].actionType).toEqual({ rawValue: 0 });
+  });
+
+  it("takes the picture and the recording along when a key moves page", async () => {
+    const { layout, pictureBytes } = await read();
+    const bild = buttonOn(layout, MAIN, "Bild");
+    layout.pages[0]!.buttons.splice(layout.pages[0]!.buttons.indexOf(bild), 1);
+    layout.pages[1]!.buttons.push({ ...bild, row: 3, col: 6 });
+    const { members, page } = await written(layout, pictureBytes);
+    expect(page(FOOD)[23]).toEqual(mainKeys[4]);
+    expect(members.has(`Package/Vocab_${VOCAB}/Page_${FOOD}/KP_K-ICON.png`)).toBe(true);
+    expect(members.has(`Package/Vocab_${VOCAB}/Page_${FOOD}/KA_K-ICON.caf`)).toBe(true);
+  });
+
+  it("gives a copied key an id of its own", async () => {
+    const { layout, pictureBytes } = await read();
+    const banane = buttonOn(layout, MAIN, "Banane");
+    layout.pages[1]!.buttons.push({ ...banane, col: 2 });
+    const copy = (await written(layout, pictureBytes)).page(FOOD)[1];
+    expect(copy.id).not.toBe("K-BANANE");
+    expect({ ...copy, id: "K-BANANE" }).toEqual(mainKeys[0]);
+  });
+
+  it("drops a picture it cannot carry, and says so", async () => {
+    const { layout } = await read();
+    const { out, page } = await written(layout, async () => null);
+    expect(out.missing).toBe(1);
+    expect(page(MAIN)[4]).toMatchObject({ hasCustomImage: false });
+  });
+
+  it("refuses a Sammlung whose grid is no longer the vocabulary's", async () => {
+    const { layout, pictureBytes } = await read();
+    layout.grid = { rows: 5, columns: 9 };
+    await expect(writeVocabulary(layout, "x", pictureBytes))
+      .rejects.toSatisfy((error) => error instanceof MetaTalkRefused && error.code === "grid");
+  });
+
+  it("names the file with its grid, the way MetaTalk does", async () => {
+    const { layout } = await read();
+    expect(vocabularyFileName("bente", layout)).toBe("bente.4x7.mt40");
+    expect(vocabularyFileName("probe.4x7", layout)).toBe("probe.4x7.mt40");
+  });
+});
+
+describe("the zip it comes in", () => {
+  it("is refused when encrypted, which is what an .mt50 is", async () => {
+    const bytes = await zipBytes([{ name: "a.json", data: encode({}) }]);
+    // Bit 0 of the flags, in the central directory entry the reader trusts.
+    const view = new DataView(bytes.buffer);
+    for (let at = bytes.length - 22; at >= 0; at--) {
+      if (view.getUint32(at, true) === 0x06054b50) {
+        const central = view.getUint32(at + 16, true);
+        view.setUint16(central + 8, view.getUint16(central + 8, true) | 1, true);
+        break;
+      }
+    }
+    await expect(readZip(bytes)).rejects.toSatisfy(
+      (error) => error instanceof ZipUnreadable && error.reason === "encrypted");
+  });
+});

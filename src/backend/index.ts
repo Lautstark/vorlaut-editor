@@ -98,6 +98,11 @@ export {
   // somebody carries to the page that does.
   exportDevicePackage,
 
+  // And a Sammlung read from a MetaTalk vocabulary, written back as one - the
+  // .mt40 the talker iPad imports. Its own door because it is its own format:
+  // nothing about it is the exchange format's.
+  exportVocabulary,
+
 } from "./local.js";
 
 // One implementation, named directly. This was a bare specifier resolved by an

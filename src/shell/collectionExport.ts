@@ -7,8 +7,13 @@ import { openDeviceExport, openPackageExport } from "./packageExport.svelte.js";
 import { state } from "../core/state.js";
 import { saveNow } from "../core/save.js";
 import { t } from "../core/texts.js";
+import { reason } from "../core/errors.js";
 import { isApp } from "../core/types.js";
-import type { Layout } from "../core/types.js";
+import type { AppLayout, Layout } from "../core/types.js";
+import { exportVocabulary } from "../backend/index.js";
+import { MetaTalkRefused, vocabularyFileName } from "../data/metatalk.js";
+import { download } from "@lautstark/werkzeuge/download";
+import { status } from "./dom.js";
 import { currentName, fileStem, haveCurrent } from "./openCollection.js";
 
 /** One card of the export sheet: which of the exports it names, and its door.
@@ -72,9 +77,13 @@ interface ExportDoor {
 function exportsFor(layout: Layout): { lead: ExportDoor; otherwise: ExportDoor[] } {
   const talker: ExportDoor = { which: "talker", run: () => { void exportDevice(); } };
   const app: ExportDoor = { which: "app", run: () => { void exportApp(); } };
-  return isApp(layout)
-    ? { lead: app, otherwise: [] }
-    : { lead: talker, otherwise: [app] };
+  /* A Sammlung read from a MetaTalk vocabulary is for the talker iPad it came
+   * from, so that is the door it leads with; the vorlaut app can still open it
+   * and goes into the fold. Only such a Sammlung is offered this one: the
+   * vocabulary is written from the file it was read from (data/metatalk.ts). */
+  const metatalk: ExportDoor = { which: "metatalk", run: () => { void exportMetaTalk(); } };
+  if (!isApp(layout)) return { lead: talker, otherwise: [app] };
+  return layout.metatalk ? { lead: metatalk, otherwise: [app] } : { lead: app, otherwise: [] };
 }
 
 /** The one entry, the doors behind it, and the one this Sammlung is for.
@@ -202,4 +211,27 @@ async function exportApp(): Promise<void> {
   if (!haveCurrent()) return;
   await saveNow();
   openPackageExport(currentName(), fileStem());
+}
+
+/** The Sammlung as the MetaTalk vocabulary it was read from, for the talker
+ * iPad: a file somebody sends there and imports as a vocabulary.
+ *
+ * No progress sheet, unlike the two above: nothing is synthesised and no
+ * picture is baked - MetaTalk speaks with its own voice and draws METACOM by
+ * name - so the file is ready as soon as it is zipped. */
+async function exportMetaTalk(): Promise<void> {
+  if (!haveCurrent()) return;
+  await saveNow();
+  const name = currentName();
+  try {
+    const { blob, missing } = await exportVocabulary(name);
+    download(blob, vocabularyFileName(fileStem(), state.layout as AppLayout));
+    status(missing
+      ? t("ui.metatalk_exported_missing", { name, n: missing })
+      : t("ui.metatalk_exported", { name }));
+  } catch (error) {
+    status(error instanceof MetaTalkRefused && error.code === "grid"
+      ? t("ui.metatalk_grid")
+      : t("ui.collection_export_failed", { error: reason(error) }));
+  }
 }
