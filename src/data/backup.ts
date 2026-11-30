@@ -51,6 +51,7 @@
  * nowhere — see picture() in backend/local.ts.
  */
 
+import { fromBase64, toBase64 } from "./base64.js";
 import * as store from "./store.js";
 import { fileLayout } from "./upgrade.js";
 import type { Layout, Settings } from "../core/types.js";
@@ -125,24 +126,6 @@ export function stripSecrets(settings: Partial<Settings>): SafeSettings {
   }
   return safe;
 }
-
-const toBase64 = (bytes: ArrayBuffer): string => {
-  // In chunks: String.fromCharCode(...) on a large picture overflows the
-  // argument list, and does it at whatever size the browser decides.
-  const view = new Uint8Array(bytes);
-  let binary = "";
-  for (let at = 0; at < view.length; at += 0x8000) {
-    binary += String.fromCharCode(...view.subarray(at, at + 0x8000));
-  }
-  return btoa(binary);
-};
-
-const fromBase64 = (data: string): ArrayBuffer => {
-  const binary = atob(data);
-  const bytes = new Uint8Array(binary.length);
-  for (let at = 0; at < binary.length; at++) bytes[at] = binary.charCodeAt(at);
-  return bytes.buffer;
-};
 
 /** The notice is passed in rather than written here, and that is the layering
  *  rather than a preference. This module has no language: `t()` reaches the
@@ -226,7 +209,7 @@ export async function importBackup(backup: Backup): Promise<Restored> {
   for (const symbol of backup.symbols ?? []) {
     if (!symbol?.name || typeof symbol.data !== "string") continue;
     try {
-      await store.putFile("symbols", symbol.name, fromBase64(symbol.data));
+      await store.putFile("symbols", symbol.name, fromBase64(symbol.data).buffer);
       restored++;
     } catch {
       // One picture that will not decode is not a reason to abandon a board.
@@ -343,7 +326,7 @@ export async function addSymbols(symbols: StoredSymbol[]): Promise<number> {
     if (!symbol?.name || typeof symbol.data !== "string") continue;
     if (await store.getFile("symbols", symbol.name)) continue;
     try {
-      await store.putFile("symbols", symbol.name, fromBase64(symbol.data));
+      await store.putFile("symbols", symbol.name, fromBase64(symbol.data).buffer);
       added++;
     } catch {
       // One picture that will not decode is not a reason to lose the board it

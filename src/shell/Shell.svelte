@@ -119,7 +119,7 @@
 
       <div bind:this={hole} id="editor"></div>
 
-      <input bind:this={boardFile} type="file" id="boardFile" accept=".obf,.obz,.json,application/zip,application/json" hidden onchange={() => void takeBoardFile()} />
+      <input bind:this={boardFile} type="file" id="boardFile" accept=".obf,.obz,.mt40,.json,application/zip,application/json" hidden onchange={() => void takeBoardFile()} />
 
       <Footer />
     </main>

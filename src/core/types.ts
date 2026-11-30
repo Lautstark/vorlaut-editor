@@ -446,6 +446,9 @@ export interface AppLayout {
    *  look for, because dragging a row is not an act that sounds like it could
    *  do that. */
   home: string;
+  /** The MetaTalk vocabulary this Sammlung was read from, when it was read from
+   *  one - see MetaTalkVocab. Absent for every Sammlung made here. */
+  metatalk?: MetaTalkVocab;
 }
 
 export interface GridSize {
@@ -507,6 +510,8 @@ export interface AppPage {
    *  every entry of one, and that re-indexing is the rewrite this shape exists
    *  to avoid. A cell nothing sits in is a cell no button names. */
   buttons: AppButton[];
+  /** The MetaTalk page this was read from - see MetaTalkPage. */
+  metatalk?: MetaTalkPage;
 }
 
 /** One button on one page. */
@@ -542,6 +547,8 @@ export interface AppButton {
    *  See Act: the reason this is not a boolean beside an optional page id is
    *  that the format cannot represent the states such a pair could express. */
   act: Act;
+  /** The MetaTalk key this was read from, as it was read - see MetaTalkVocab. */
+  metatalk?: MetaTalkRecord;
 }
 
 /** What pressing a button does - exchange/SPEC.md §7.3's activation table, as
@@ -589,6 +596,58 @@ export type Act =
    *  both are navigation. A "bitte" that adds the word and returns to the
    *  start page is an ordinary board, not an edge case. */
   | { kind: "home"; alsoAppend?: boolean };
+
+/* --- A Sammlung read from a MetaTalk vocabulary ---------------------------
+ *
+ * MetaTalk's .mt40 is a tablet board of the kind AppLayout already describes:
+ * a grid of pages, a favourites column that stays on every page, keys that
+ * speak, lead elsewhere or both. data/metatalk.ts maps one onto the other.
+ *
+ * What the mapping cannot carry is most of a key. A MetaTalk key names a word
+ * in the app's own lexicon (`N::BANANE##BASE`), and that reference is what
+ * gives it its grammar popup; it has a background colour, a recording, a word
+ * type and a dozen fields nobody here has a reason to understand. Rebuilding a
+ * key from the four things a button knows would quietly turn every lexicon key
+ * into plain text and lose its popup.
+ *
+ * So the records travel beside the model, as they were read, and writing the
+ * vocabulary back starts from them: a button nobody touched comes out as the
+ * key that went in, and an edited one changes only the fields the edit is
+ * about. These are opaque everywhere but data/metatalk.ts.
+ */
+
+/** A JSON object out of a MetaTalk file, kept as it was read. */
+export type MetaTalkRecord = { [field: string]: unknown };
+
+/** What a Sammlung keeps of the vocabulary it was read from. */
+export interface MetaTalkVocab {
+  /** Package/packageInfo.json as read. */
+  packageInfo: MetaTalkRecord;
+  /** Vocab.json as read, without its page list - that is written from the
+   *  pages, which may have been added, renamed or removed since. */
+  vocab: MetaTalkRecord;
+  /** The favourites page, which became AppLayout.firstColumn. */
+  favorites: MetaTalkPage;
+  /** The keys' own recordings ("KA_<key id>.caf"), base64. The editor has no
+   *  use for them and the device needs them back. */
+  recordings: Record<string, string>;
+}
+
+/** What a page keeps of the MetaTalk page it was read from. */
+export interface MetaTalkPage {
+  /** The page's entry in Vocab.json's pageInfoArray, as read. */
+  info: MetaTalkRecord;
+  /** Page.json without its keyArray. */
+  fields: MetaTalkRecord;
+  /** The keys no button stands for, by their place in keyArray: the empty
+   *  keys (which carry a background colour of their own) and any key past the
+   *  grid. */
+  rest: { index: number; key: MetaTalkRecord }[];
+  /** How many keys keyArray held. A downloaded vocabulary may hold fewer than
+   *  the grid has cells, and MetaTalk draws the rest empty; writing the page
+   *  back at its own length keeps it the page it was. */
+  length: number;
+}
 
 /** A layout as it comes out of storage, with the stamp that says whether
  *  somebody else has written since we read.

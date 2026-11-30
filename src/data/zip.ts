@@ -1,4 +1,5 @@
-// A zip writer for app packages.
+// A zip writer for app packages, and the reader a MetaTalk vocabulary comes in
+// through (see readZip() at the end).
 //
 // obf.ts has one of these too, and this is deliberately not it. The talker's
 // .obz is frozen byte for byte by tests/reference/obf.lock.json, so its writer
@@ -85,8 +86,8 @@ function crc32(bytes: Uint8Array<ArrayBuffer>): number {
  * holds a chunk until somebody takes it, so awaiting both in order is how a
  * large member would sit there forever. Same shape as obf.ts's through().
  */
-async function deflateRaw(bytes: Uint8Array<ArrayBuffer>): Promise<Uint8Array<ArrayBuffer>> {
-  const stream = new CompressionStream("deflate-raw");
+async function through(stream: CompressionStream | DecompressionStream,
+                       bytes: Uint8Array<ArrayBuffer>): Promise<Uint8Array<ArrayBuffer>> {
   const writer = stream.writable.getWriter();
   const written = writer.write(bytes).then(() => writer.close());
   const reader = stream.readable.getReader();
@@ -107,6 +108,11 @@ async function deflateRaw(bytes: Uint8Array<ArrayBuffer>): Promise<Uint8Array<Ar
   }
   return out;
 }
+
+const deflateRaw = (bytes: Uint8Array<ArrayBuffer>) =>
+  through(new CompressionStream("deflate-raw"), bytes);
+const inflateRaw = (bytes: Uint8Array<ArrayBuffer>) =>
+  through(new DecompressionStream("deflate-raw"), bytes);
 
 const tooBig = (count: number, bytes: number): RangeError => new RangeError(
   `zipBytes: ${count} members, ${bytes} bytes - past what a zip without Zip64 can say`);
@@ -194,4 +200,65 @@ export async function zipBytes(members: readonly ZipMember[]): Promise<Uint8Arra
     at += part.length;
   }
   return out;
+}
+
+/** Why an archive could not be read. `encrypted` is its own case because it is
+ *  the one the person can do something about: the file was saved with a
+ *  password, and another export from the same program may not be. */
+export class ZipUnreadable extends Error {
+  constructor(readonly reason: "not-a-zip" | "encrypted" | "damaged", detail: string) {
+    super(`not a readable zip: ${detail}`);
+    this.name = "ZipUnreadable";
+  }
+}
+
+/** Bit 0 of the general purpose flags: the member is encrypted. */
+const ENCRYPTED = 0x0001;
+
+/**
+ * Every member of an archive, by name, decompressed.
+ *
+ * Read from the central directory rather than by walking the local headers:
+ * the directory is where the sizes are certain, since a local header may leave
+ * them to a data descriptor after the data. Stored and deflated members only,
+ * which is everything zipBytes() writes and everything MetaTalk writes; an
+ * encrypted member is refused rather than handed back as noise.
+ */
+export async function readZip(bytes: Uint8Array<ArrayBuffer>)
+  : Promise<Map<string, Uint8Array<ArrayBuffer>>> {
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  let end = -1;
+  for (let at = bytes.length - 22; at >= 0; at--) {
+    if (view.getUint32(at, true) === END) { end = at; break; }
+  }
+  if (end < 0) throw new ZipUnreadable("not-a-zip", "no end of central directory");
+
+  const decoder = new TextDecoder();
+  const members = new Map<string, Uint8Array<ArrayBuffer>>();
+  const count = view.getUint16(end + 10, true);
+  let at = view.getUint32(end + 16, true);
+  for (let i = 0; i < count; i++) {
+    if (at + 46 > bytes.length || view.getUint32(at, true) !== CENTRAL) {
+      throw new ZipUnreadable("damaged", `central directory breaks off at ${at}`);
+    }
+    const flags = view.getUint16(at + 8, true);
+    const method = view.getUint16(at + 10, true);
+    const packedSize = view.getUint32(at + 20, true);
+    const nameLength = view.getUint16(at + 28, true);
+    const skip = nameLength + view.getUint16(at + 30, true) + view.getUint16(at + 32, true);
+    const start = view.getUint32(at + 42, true);
+    const name = decoder.decode(bytes.subarray(at + 46, at + 46 + nameLength));
+    at += 46 + skip;
+
+    if (flags & ENCRYPTED) throw new ZipUnreadable("encrypted", `${name} is encrypted`);
+    if (start + 30 > bytes.length || view.getUint32(start, true) !== LOCAL) {
+      throw new ZipUnreadable("damaged", `${name} is not where the directory says`);
+    }
+    const from = start + 30 + view.getUint16(start + 26, true) + view.getUint16(start + 28, true);
+    const packed = bytes.slice(from, from + packedSize);
+    if (method === DEFLATED) members.set(name, await inflateRaw(packed));
+    else if (method === STORED) members.set(name, packed);
+    else throw new ZipUnreadable("damaged", `${name} uses compression method ${method}`);
+  }
+  return members;
 }
