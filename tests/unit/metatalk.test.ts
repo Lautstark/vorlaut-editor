@@ -226,6 +226,13 @@ describe("writing it back", () => {
     expect(key).toEqual({ ...mainKeys[0], picName: "banane2" });
   });
 
+  it("names a picture picked from a folder by its file name alone", async () => {
+    const { layout, pictureBytes } = await read();
+    buttonOn(layout, MAIN, "Banane").symbol = "metacom:Symbole_PNG/PNG_ohne_Rahmen/Obst/banane2";
+    const [key] = (await written(layout, pictureBytes)).page(MAIN);
+    expect(key).toEqual({ ...mainKeys[0], picName: "banane2" });
+  });
+
   it("follows a page that was renamed", async () => {
     const { layout, pictureBytes } = await read();
     layout.pages[1]!.name = "Mittagessen";

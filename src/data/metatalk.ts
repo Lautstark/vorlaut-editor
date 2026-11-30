@@ -351,7 +351,10 @@ async function carryPicture(symbol: string, at: Writing, media: ZipMember[],
 /** The picture a button chose, written over whatever the key had. */
 async function writePicture(key: MetaTalkRecord, symbol: string, at: Writing,
                             media: ZipMember[], dir: string, id: string): Promise<void> {
-  const named = symbol.startsWith("metacom:") ? symbol.slice("metacom:".length) : "";
+  // MetaTalk names a picture by its file name alone. A pick here also says
+  // which folder it came from - "Symbole_PNG/PNG_ohne_Rahmen/Haus/haus4SW" -
+  // and the device has its own pictures, so the folders mean nothing there.
+  const named = symbol.startsWith("metacom:") ? symbol.slice("metacom:".length).split("/").pop() ?? "" : "";
   key.picName = named || NONE;
   key.hasCustomImage = !named && !!symbol && await carryPicture(symbol, at, media, dir, id);
 }
