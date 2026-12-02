@@ -1431,6 +1431,11 @@ a.factlinks__line:hover { text-decoration: underline; }
  * this - .pick__homecap is *beside* the tile, not on the plate. */
 .cell--home .cell__word { display: none; }
 
+/* MetaTalk's start key: the talker's own white house on the key's blue,
+   by the same map with MetaTalk's two tones (METATALK_HOME_TONES). The word
+   stays - the talker prints it under the house. */
+.cell--ownhome .cell__pic { filter: url(#metatalkHomeTone); background: none; }
+
 /* The picture and the cross over it as one box, so the cross is the size of
    the picture and not of the cell. Only a crossed-out key is wrapped: an
    ordinary cell keeps the <img> as its own flex item, which is what the 60%

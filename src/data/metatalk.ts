@@ -105,12 +105,19 @@ const LINK_COLOR = 10;
 
 /** The colours MetaTalk names by colorType rather than writing out, as they
  *  look on the talker. Not in any file: measured off screenshots of Bente's
- *  device (2026-12-02), which is why only the three seen there are here. A key
- *  of another colorType reads as plain and keeps its colorType, because an
- *  untouched colour is never written (keyFor()). */
+ *  device (2026-12-02), which is why only the four seen there are here. 5 is
+ *  the start key's blue, under its white house (OWN_HOME). A key of another
+ *  colorType reads as plain and keeps its colorType, because an untouched
+ *  colour is never written (keyFor()). */
 const COLOR_TYPES: Readonly<Record<number, string>> = {
-  [LINK_COLOR]: "#d9ffff", 3: "#e0fefe", 4: "#deeafe",
+  [LINK_COLOR]: "#d9ffff", 3: "#e0fefe", 4: "#deeafe", 5: "#5ba2d3",
 };
+
+/** The start key's picture: MetaTalk's own house, which the talker draws and
+ *  METACOM does not have. A key keeps the name, so the talker keeps its house;
+ *  the editor draws METACOM's in its place (data/symbols.ts) in the talker's
+ *  two tones (shell/homekey.ts). */
+export const OWN_HOME = "metacom:m_home";
 
 /** The colours the sheet offers a key, by the name it shows them under: the
  *  ones a MetaTalk vocabulary uses, again measured off the talker. Link is

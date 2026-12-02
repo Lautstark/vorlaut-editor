@@ -128,6 +128,23 @@ export const HOME_TONES = {
 } as const;
 
 /**
+ * A MetaTalk vocabulary's start key, in the same map with the talker's two
+ * tones: a white house on the blue it fills its key with. Measured off Bente's
+ * device (2026-12-02); the blue is data/metatalk.ts's colorType 5, so the
+ * house's white body lands on the key's own colour and its strokes go white.
+ */
+export const METATALK_HOME_TONES = {
+  light: "#FFFFFF",
+  plate: "#5BA2D3",
+  matrix: [
+    -0.6431, 0, 0, 0, 1,
+    0, -0.3647, 0, 0, 1,
+    0, 0, -0.1725, 0, 1,
+    0, 0, 0, 1, 0,
+  ],
+} as const;
+
+/**
  * Which collection a Sammlung made right now would be drawn in.
  *
  * The machine's, not any Sammlung's, and that is the whole of the difference
