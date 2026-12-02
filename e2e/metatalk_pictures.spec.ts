@@ -1,0 +1,90 @@
+import { expect, test } from "@playwright/test";
+import { readFileSync, writeFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { dirname, join } from "node:path";
+import { readZip, zipBytes } from "../src/data/zip.js";
+import { PACKAGE_INFO } from "../src/data/metatalk.js";
+import { label } from "./diy.js";
+import { pickExport } from "./sheets.js";
+
+/* A key's own picture goes to MetaTalk as a PNG, whatever it was kept as.
+ *
+ * MetaTalk takes PNG and nothing else, and the export used to leave out - and
+ * count as missing - every picture that was not one. That was every photo: a
+ * phone takes JPEGs, and an iPhone's HEIC is made a JPEG when it is chosen
+ * (shell/pieces/Pick.svelte) or, chosen before that, was kept as it came.
+ *
+ * The vocabulary below brings four keys with pictures of their own, under the
+ * names MetaTalk gives them: a PNG, a JPEG, a HEIC and a HEIC that is damaged.
+ * Read in, they are kept as they came - which is the state a chosen photo is
+ * in - and written out again through the menu.
+ */
+
+const HERE = dirname(fileURLToPath(import.meta.url));
+const fixture = (name: string) => new Uint8Array(readFileSync(join(HERE, "fixtures", name)));
+
+const VOCAB = "AAAAAAAA-0000-4000-8000-000000000003";
+const PAGES = { shared: "SHARED00", main: "MAIN0000" };
+const DIR = `Package/Vocab_${VOCAB}/`;
+const KEYS = { png: "KEY-PNG", jpeg: "KEY-JPEG", heic: "KEY-HEIC", broken: "KEY-BROKEN" } as const;
+const PICTURES: Record<keyof typeof KEYS, string> = {
+  png: "wide.png", jpeg: "wide.jpg", heic: "wide.heic", broken: "broken.heic",
+};
+
+const encode = (value: unknown) => new TextEncoder().encode(JSON.stringify(value));
+const own = (id: string) => ({
+  wordType: "NONE", hasCustomText: true, displayText: id, customDisplayText: id,
+  customSpeechText: id, actionType: { rawValue: 1 }, colorType: { rawValue: 0 }, id,
+  hasCustomImage: true, isKeyOn: true, picName: "@",
+});
+
+function vocabulary(): Promise<Uint8Array> {
+  return zipBytes([
+    { name: PACKAGE_INFO, data: encode({ packageVersion: "4.0", packageType: "vocab",
+      vocabInfo: { format: "4x7", lang: "de", id: VOCAB, baseVocabID: "BASE", version: "4.0",
+                   template: "keyGrid", name: "Fotos.4x7" } }) },
+    { name: `${DIR}Vocab.json`, data: encode({ pageInfoArray: [
+      { pageType: "page", id: PAGES.shared, lang: "de", name: "_Favorites", template: "keyGrid", version: "4.0" },
+      { pageType: "page", id: PAGES.main, lang: "de", name: "_MAIN", template: "keyGrid", version: "4.0" },
+    ] }) },
+    { name: `${DIR}Page_${PAGES.shared}/Page.json`, data: encode({ keyArray: [] }) },
+    { name: `${DIR}Page_${PAGES.main}/Page.json`,
+      data: encode({ keyArray: Object.values(KEYS).map(own) }) },
+    ...(Object.keys(KEYS) as (keyof typeof KEYS)[]).map((which) => ({
+      name: `${DIR}Page_${PAGES.main}/KP_${KEYS[which]}.png`, data: fixture(PICTURES[which]),
+    })),
+  ]);
+}
+
+const isPng = (bytes: Uint8Array) => [0x89, 0x50, 0x4e, 0x47].every((byte, at) => bytes[at] === byte);
+const widthOf = (png: Uint8Array) => new DataView(png.buffer, png.byteOffset).getUint32(16);
+
+test("a JPEG and a HEIC go to MetaTalk as PNGs, and only a damaged picture is missing", async ({ page }) => {
+  await page.goto("./");
+  const file = test.info().outputPath("Fotos.4x7.mt40");
+  writeFileSync(file, await vocabulary());
+  await page.locator("#boardFile").setInputFiles(file);
+  await expect(page.locator("#appGrid .cell")).toHaveCount(28);
+
+  const [download] = await Promise.all([
+    page.waitForEvent("download", { timeout: 45_000 }),
+    pickExport(page, "metatalk"),
+  ]);
+  const members = await readZip(new Uint8Array(readFileSync(await download.path())));
+  const picture = (which: keyof typeof KEYS) => [...members].find(([name]) =>
+    name.endsWith(`/KP_${KEYS[which]}.png`))?.[1];
+
+  // The PNG goes as it came, byte for byte.
+  expect(picture("png")).toEqual(fixture("wide.png"));
+  // The others drawn and written again, at their own size: wide.jpg is
+  // 24 pixels across and wide.heic 60, and neither is past the 512 a photo
+  // is fitted into.
+  for (const [which, width] of [["jpeg", 24], ["heic", 60]] as const) {
+    const bytes = picture(which);
+    expect(bytes && isPng(bytes), `${which} as a PNG`).toBe(true);
+    expect(widthOf(bytes!), `${which}'s width`).toBe(width);
+  }
+  expect(picture("broken")).toBeUndefined();
+  await expect(page.locator("#status"))
+    .toHaveText(label("ui.metatalk_exported_missing", { name: "Fotos.4x7", n: 1 }));
+});
