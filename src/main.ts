@@ -69,18 +69,35 @@ initTheme("vorlaut.theme");
 mount(Shell, { target: document.body });
 flushSync();
 
-/* Before anything reads the database. Where a folder is the store it is the
-   truth, and a first paint from the browser's copy would be a board that changes
-   under somebody a moment later. */
+/* The browser's copy first, and the folder after. adr/0027.
+
+   This said the opposite until 2026-12-02: where a folder is the store it is
+   the truth, so a first paint from the browser's copy would be a board that
+   changes under somebody a moment later. That still holds, and it is what the
+   order below is careful about rather than what rules it out. The copy is what
+   the folder held when this browser last read it, plus what was written here
+   since - so on the machine somebody last worked on it *is* the folder, and
+   making them wait for the folder to say so cost a second or more on every
+   start, growing with the library and with whatever sync client the folder
+   sits in.
+
+   restore() opens no file - the remembered handle and a permission query - and
+   it has to come first so that isStore() answers truthfully under it.
+   pullFromFolder() is called before start() and awaited after it: the call is
+   what holds every write until the folder has answered (data/store.ts), and
+   start()'s own seeding of a first Sammlung is one of those writes, so a
+   browser that holds nothing waits for the folder before it invents anything.
+   Only where the folder held something else is the page drawn again. */
 const { ablage, adopted, watchFolder } = await import("./data/folder.js");
 const { pullFromFolder } = await import("./data/store.js");
 await ablage.restore().catch(() => null);
-await pullFromFolder().catch(() => false);
+const replaced = pullFromFolder().catch(() => false);
 
 const { start } = await import("./app.js");
 start();
 
+if (await replaced) location.reload();
 /* Somebody else's edit, arriving as a file that changed under this browser. */
-if (await adopted()) {
-  watchFolder(() => void pullFromFolder().then(() => { location.reload(); }));
+else if (await adopted()) {
+  watchFolder(() => void pullFromFolder().then((yes) => { if (yes) location.reload(); }));
 }
