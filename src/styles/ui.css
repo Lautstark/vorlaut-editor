@@ -1517,6 +1517,33 @@ a.factlinks__line:hover { text-decoration: underline; }
    still a place something can go, so it keeps the dashed edge, and its "+" is
    dark for the same reason a label on a fill is. */
 .cell--empty[style*="--cell-color"] { background: var(--cell-color); color: rgb(28 31 36 / .55); }
+
+/* A MetaTalk key's colour - editor-app/KeyColors.svelte. bildhaft's swatches
+   (its .group-panel__swatch and __wheel), a size up: these sit in a sheet a
+   finger may be using, not in a desk tool's side panel. The border is drawn on
+   every swatch, because two of MetaTalk's colours are nearly the sheet's white
+   and would otherwise vanish on it. */
+.keycolors { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; padding: 4px 0; }
+.keycolors__swatch {
+  width: 30px; height: 30px; padding: 0; cursor: pointer; border-radius: 50%;
+  border: 1px solid rgb(0 0 0 / .2); background: var(--c);
+}
+.keycolors__swatch--none {
+  background: transparent; border-color: var(--line);
+  background-image: linear-gradient(135deg, transparent 45%, var(--text-dim) 45%, var(--text-dim) 55%, transparent 55%);
+}
+.keycolors__swatch[aria-pressed="true"], .keycolors__wheel--on { outline: 2px solid var(--accent); outline-offset: 2px; }
+.keycolors__swatch:hover, .keycolors__wheel:hover, .keycolors__wheel:focus-within,
+.keycolors__swatch:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.keycolors__wheel {
+  position: relative; display: block; width: 30px; height: 30px; border-radius: 50%; cursor: pointer;
+  background: conic-gradient(#f0b323, #4caf50, #3f88e0, #9366d6, #e35d8f, #f0862b, #f0b323);
+}
+.keycolors__wheel::after {
+  content: ""; position: absolute; inset: 8px; border-radius: 50%; pointer-events: none;
+  background: var(--c, var(--surface));
+}
+.keycolors__own { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
 /* Which column is the Sammlung's, said on the board rather than only in the
    sheet that opens from it - and quietly, on the cells that are still empty. A
    filled one already tells the truth about itself by being on every page, and

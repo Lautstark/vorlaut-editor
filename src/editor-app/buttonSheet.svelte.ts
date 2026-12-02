@@ -135,8 +135,11 @@ export interface ButtonSheet {
   does: Dropdown;
   targets: Dropdown;
   classes: Dropdown;
-  /** A key's colour, which only a Sammlung read from MetaTalk asks about. */
-  colors: Dropdown | null;
+  /** Whether the sheet asks for a key's colour, which only a Sammlung read
+   *  from MetaTalk does. */
+  readonly colors: boolean;
+  /** Choosing one - KeyColors.svelte's answer. */
+  pickColor(value: string): void;
   /** The sentence under the act dropdown, which is the chosen option's own. */
   readonly note: string;
   /** Whether this button leads anywhere, and whether it says anything. */
@@ -267,25 +270,10 @@ function openButtonSheet(held: AppButton | null, at: [number, number]): Promise<
     classChosen = true;
   });
 
-  /* MetaTalk's own colours, and a colour read from a key that is none of them
-     as an entry of its own, so opening that key and pressing Fertig keeps it. */
-  const colorChoices: Choice[] = [
-    { value: "", label: t("ui.keycolor_none") },
-    ...KEY_COLORS.map((one) => ({ value: one.hex, label: t(`ui.keycolor_${one.key}`) })),
-  ];
-  if (draft.keyColor && !colorChoices.some((one) => one.value === draft.keyColor)) {
-    colorChoices.push({ value: draft.keyColor, label: t("ui.keycolor_own", { hex: draft.keyColor }) });
-  }
   /* Whether somebody has said what colour this is. A new link nobody gave a
      colour becomes MetaTalk's link cyan on Fertig, which is what the talker
      would give it - so the board shows what the talker will. */
   let colorChosen = !!held;
-  const colors = layout.metatalk
-    ? dropdown("appColor", colorChoices, draft.keyColor, (value) => {
-      draft.keyColor = value;
-      colorChosen = true;
-    })
-    : null;
 
   /* --- Guessing the word class from the word --------------------------------
    *
@@ -350,7 +338,12 @@ function openButtonSheet(held: AppButton | null, at: [number, number]): Promise<
   };
 
   const sheet: ButtonSheet = {
-    draft, does, targets, classes, colors,
+    draft, does, targets, classes,
+    colors: !!layout.metatalk,
+    pickColor(value: string) {
+      draft.keyColor = value;
+      colorChosen = true;
+    },
     /* "carry" is the one that answers both with yes: it says its word and it
        leads onward, so it is the only choice that draws Zielseite and
        Gesprochen at once. */

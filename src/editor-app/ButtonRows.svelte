@@ -19,6 +19,7 @@
   import Dropdown from "@lautstark/design/svelte/Dropdown";
   import FormRow from "../shell/pieces/FormRow.svelte";
   import Hint from "../shell/pieces/Hint.svelte";
+  import KeyColors from "./KeyColors.svelte";
   import type { ButtonSheet } from "./buttonSheet.svelte.js";
 
   let { s }: { s: ButtonSheet } = $props();
@@ -104,6 +105,6 @@
      colour is the word class above, and a second colour would argue with it. -->
 {#if s.colors}
 <FormRow label={t("ui.app_button_color")} note={t("ui.app_button_color_note")} caption>
-  {#snippet children({ labelledBy, describedBy })}<Dropdown field start label={s.colors!.label} build={s.colors!.build} id={s.colors!.id} {labelledBy} {describedBy} />{/snippet}
+  {#snippet children({ labelledBy, describedBy })}<KeyColors value={s.draft.keyColor} {labelledBy} {describedBy} onPick={(value) => s.pickColor(value)} />{/snippet}
 </FormRow>
 {/if}
