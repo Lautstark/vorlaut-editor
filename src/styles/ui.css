@@ -409,6 +409,10 @@ button, select, input, textarea { font-family: inherit; }
   border-radius: 10px; padding: 10px 12px; margin-bottom: 12px; font-size: 13px;
 }
 .conflict.show { display: flex; }
+/* The folder-access notice above it (FolderNotice.svelte) keeps the same
+   distance from the board: the notice is @lautstark/design's, where it sits is
+   this page's. */
+#folderAccess { margin-bottom: 12px; }
 /* Tinted a step above the banner it sits in, so the two ways out read as
    buttons and not as more of the notice. */
 .conflict button {
