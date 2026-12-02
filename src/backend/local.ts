@@ -287,57 +287,64 @@ export async function uploadSymbol(file, name = file.name) {
 
 /** The symbol itself, out of wherever it lives.
  *
- * picture() resolves the reference and this puts it on screen: a reference is a
- * file in the store, or a name in a licensed collection the package resolves,
- * and neither is a path anybody can write down. The previous blob is let go of
- * on the way, or every render leaks one.
+ * sourceBytes() resolves the reference and this puts it on screen: a reference
+ * is a file in the store, or a name in a licensed collection the package
+ * resolves, and neither is a path anybody can write down. The previous blob is
+ * let go of on the way, or every render leaks one.
+ *
+ * **A different symbol empties the image at once**, before anything is read.
+ * A cell is a seat on the grid rather than a button, so the element that drew
+ * a page's picture is the element asked for the next page's, and it used to
+ * keep the old one until the new one was ready. On a board of METACOM
+ * references that was a second or more of the previous page's pictures under
+ * this page's words - every cell, after every move between pages. An empty
+ * cell for the moment the read takes is what a person can tell apart from a
+ * wrong one. The same symbol asked again - every redraw asks - keeps what it
+ * has, so an edit does not blink the board.
+ *
+ * **The bytes go onto the image as they are.** This drew the decoded picture
+ * onto a canvas and encoded a PNG out of it, which is what previewInto() did
+ * with the device's tile before it moved to the loader page (adr/0013) and
+ * nothing here needs: the browser decodes the file itself, off the main
+ * thread, and a canvas round trip per cell was most of the wait above.
  *
  * `signal` is how a caller says it no longer wants this answer. Resolving a
  * reference takes a store read or a folder walk, so a component asked for one
  * symbol and then another can see the first answer arrive second - and without
  * the signal it would put the earlier symbol on screen, under the later one's
  * name, or fire an `error` the component reads as the later one failing. A
- * withdrawn call touches the image not at all: no src, no event, and so no
- * blob made for an image nobody is going to look at.
+ * withdrawn call touches the image no further than the emptying above: no src,
+ * no event, and so no blob made for an image nobody is going to look at.
  */
 export async function symbolInto(image, reference, signal?: AbortSignal) {
-  const source = await picture(reference);
+  if (image.dataset.symbol !== reference) {
+    letGoOf(image);
+    image.removeAttribute("src");
+    image.dataset.symbol = reference;
+  }
+  const bytes = await sourceBytes(reference);
   if (signal?.aborted) return;
+  if (!bytes) {
+    letGoOf(image);
+    image.removeAttribute("src");
+    image.dispatchEvent(new Event("error"));
+    return;
+  }
+  /* The new blob before the old one goes: revoking the URL an image is still
+     showing is harmless once it has loaded, but there is no reason to find
+     out whether it has. */
   const previous = image.dataset.blobUrl;
+  const url = URL.createObjectURL(new Blob([bytes]));
+  image.dataset.blobUrl = url;
+  image.src = url;
   if (previous) URL.revokeObjectURL(previous);
-  if (!source) {
-    image.removeAttribute("src");
-    image.dispatchEvent(new Event("error"));
-    return;
-  }
-  const canvas = document.createElement("canvas");
-  canvas.width = source.naturalWidth || source.width;
-  canvas.height = source.naturalHeight || source.height;
+}
 
-  /* Both of these can fail, and both fail the same way as a missing source: a
-     browser that will not give a 2d context, or an encode that comes back with
-     nothing, leaves the caller with an <img> that has to say so. Silently
-     leaving the previous picture in place would be worse than the broken-image
-     the error event draws, because the previous picture is somebody else's
-     symbol. */
-  const context = canvas.getContext("2d");
-  if (!context) {
-    image.removeAttribute("src");
-    image.dispatchEvent(new Event("error"));
-    return;
-  }
-  context.drawImage(source, 0, 0);
-  canvas.toBlob((blob) => {
-    if (signal?.aborted) return;
-    if (!blob) {
-      image.removeAttribute("src");
-      image.dispatchEvent(new Event("error"));
-      return;
-    }
-    const url = URL.createObjectURL(blob);
-    image.dataset.blobUrl = url;
-    image.src = url;
-  }, "image/png");
+/** The blob an image was showing, released and forgotten. */
+function letGoOf(image): void {
+  const url = image.dataset.blobUrl;
+  if (url) URL.revokeObjectURL(url);
+  delete image.dataset.blobUrl;
 }
 
 

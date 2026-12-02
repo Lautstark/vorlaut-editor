@@ -1,0 +1,180 @@
+import { expect, test, type Page } from "@playwright/test";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { deflateSync } from "node:zlib";
+import { zipBytes } from "../src/data/zip.js";
+import { PACKAGE_INFO } from "../src/data/metatalk.js";
+import { openCollectionSettings, openPanel } from "./sheets.js";
+
+/* A cell's picture belongs to the page on screen, from the moment it is.
+ *
+ * The grid's cells are seats, kept from one page to the next, so the <img>
+ * that drew a picture on one page is the one asked for the next page's. It
+ * used to keep the old picture until the new one had been read, decoded and
+ * encoded again through a canvas - and on a board of METACOM references that
+ * was a second and more of the previous page's pictures under this page's
+ * words. Reported off a MetaTalk vocabulary: every key on „Tiere" wearing the
+ * picture of the key in the same seat on „Tiere2", the shared column right,
+ * because nothing in it had changed.
+ *
+ * So the fixture is that shape and nothing else: a MetaTalk vocabulary of two
+ * full pages and a shared column, every picture a METACOM name, and a folder
+ * the names resolve in. The folder goes in through bildquelle's own way of
+ * taking one - the directory input SymbolePanel draws - so the read is a real
+ * read. Each picture is a different width, which is what says which one a
+ * cell is showing without looking at pixels: p<n> is 10+n wide, q<n> 60+n.
+ */
+
+const VOCAB = "AAAAAAAA-0000-4000-8000-000000000002";
+const PAGES = { shared: "SHARED00", first: "FIRST000", second: "SECOND00" };
+/** Twenty-three picture keys and one link, on each of the two pages. */
+const KEYS = 23;
+
+const encode = (value: unknown) => new TextEncoder().encode(JSON.stringify(value));
+const lexicon = (id: string, picName: string) => ({
+  actionType: { rawValue: 1 }, colorType: { rawValue: 0 }, displayText: `${picName}-word`,
+  hasCustomImage: false, hasCustomText: false, id, isAudioOn: false, isKeyOn: true,
+  lang: { rawValue: 0 }, picName, term: picName.toUpperCase(),
+  termWithForm: `N::${picName.toUpperCase()}##BASE`, wordForm: "BASE", wordType: "N",
+});
+const link = (id: string, label: string, target: string) => ({
+  wordType: "NONE", hasCustomText: true, target, displayText: label, picName: "@",
+  customSpeechText: label, actionType: { rawValue: 3 }, colorType: { rawValue: 10 }, id,
+  customDisplayText: label, hasCustomImage: false, isKeyOn: true,
+});
+const page = (prefix: string, back: object) => [
+  ...Array.from({ length: KEYS }, (_, at) => lexicon(`${prefix}${at}`, `${prefix}${at}`)),
+  back,
+];
+
+function vocabulary(): Promise<Uint8Array> {
+  const dir = `Package/Vocab_${VOCAB}/`;
+  const pages = {
+    [PAGES.shared]: { name: "_Favorites", keys: [lexicon("F0", "f0")] },
+    [PAGES.first]: { name: "_MAIN", keys: page("p", link("TO-SECOND", "Second", "Second")) },
+    [PAGES.second]: { name: "Second", keys: page("q", link("TO-FIRST", "First", "_MAIN")) },
+  };
+  return zipBytes([
+    { name: PACKAGE_INFO, data: encode({ packageVersion: "4.0", packageType: "vocab",
+      vocabInfo: { format: "4x7", lang: "de", id: VOCAB, baseVocabID: "BASE", version: "4.0",
+                   template: "keyGrid", name: "Pictures.4x7" } }) },
+    { name: `${dir}Vocab.json`, data: encode({ pageInfoArray: Object.entries(pages).map(
+      ([id, { name }]) => ({ pageType: "page", id, lang: "de", name, template: "keyGrid",
+                             version: "4.0" })) }) },
+    ...Object.entries(pages).map(([id, { keys }]) => ({
+      name: `${dir}Page_${id}/Page.json`, data: encode({ keyArray: keys }) })),
+  ]);
+}
+
+/** A PNG of one colour, as small as a PNG gets. */
+function png(width: number, rgb: readonly [number, number, number]): Buffer {
+  const height = 8;
+  const row = Buffer.from([0, ...Array.from({ length: width }, () => rgb).flat()]);
+  const chunk = (type: string, data: Buffer) => {
+    const body = Buffer.concat([Buffer.from(type), data]);
+    const out = Buffer.alloc(4 + body.length + 4);
+    out.writeUInt32BE(data.length, 0);
+    body.copy(out, 4);
+    out.writeUInt32BE(crc32(body), 4 + body.length);
+    return out;
+  };
+  const head = Buffer.alloc(13);
+  head.writeUInt32BE(width, 0);
+  head.writeUInt32BE(height, 4);
+  head[8] = 8; // bits per channel
+  head[9] = 2; // truecolour
+  return Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    chunk("IHDR", head),
+    chunk("IDAT", deflateSync(Buffer.concat(Array.from({ length: height }, () => row)))),
+    chunk("IEND", Buffer.alloc(0))]);
+}
+
+function crc32(bytes: Buffer): number {
+  let crc = ~0;
+  for (const byte of bytes) {
+    crc ^= byte;
+    for (let bit = 0; bit < 8; bit++) crc = (crc >>> 1) ^ (0xedb88320 & -(crc & 1));
+  }
+  return ~crc >>> 0;
+}
+
+/** The folder, written to disk the way METACOM ships one. */
+function folder(at: string): string {
+  const root = join(at, "METACOM");
+  const inner = join(root, "PNG_ohne_Rahmen");
+  mkdirSync(inner, { recursive: true });
+  writeFileSync(join(inner, "f0.png"), png(5, [0, 160, 0]));
+  for (let n = 0; n < KEYS; n++) {
+    writeFileSync(join(inner, `p${n}.png`), png(10 + n, [200, 0, 0]));
+    writeFileSync(join(inner, `q${n}.png`), png(60 + n, [0, 0, 200]));
+  }
+  return root;
+}
+
+/** The width each cell's picture is showing, in grid order: 0 for no picture. */
+const shown = (page: Page) => page.locator("#appGrid .cell").evaluateAll((cells) =>
+  cells.map((cell) => (cell.querySelector("img.cell__pic") as HTMLImageElement | null)
+    ?.naturalWidth ?? 0));
+
+/** What each cell should show on one page: the shared column, then the six
+ *  seats of each row, with the link in the last one and no picture on it. */
+function expected(prefix: "p" | "q"): number[] {
+  const base = prefix === "p" ? 10 : 60;
+  return Array.from({ length: 28 }, (_, at) => {
+    const row = Math.floor(at / 7);
+    const col = at % 7;
+    if (col === 0) return row === 0 ? 5 : 0;
+    const key = row * 6 + col - 1;
+    return key < KEYS ? base + key : 0;
+  });
+}
+
+/** Moves to a page by its row in the list, and reads the grid in the first
+ *  frame after the press - which is when the old picture used to still be up,
+ *  and when a cell has to be either this page's picture or nothing. */
+const moveTo = (page: Page, name: string) => page.evaluate(async (name) => {
+  const row = [...document.querySelectorAll<HTMLElement>(".pagelist__item")]
+    .find((one) => one.textContent?.includes(name));
+  if (!row) throw new Error(`no page called ${name}`);
+  row.click();
+  await new Promise((resolve) => requestAnimationFrame(resolve));
+  return [...document.querySelectorAll("#appGrid .cell")].map((cell) =>
+    (cell.querySelector("img.cell__pic") as HTMLImageElement | null)?.naturalWidth ?? 0);
+}, name);
+
+test("a page's pictures are its own from the first frame, not the last page's",
+  async ({ page }) => {
+    page.on("pageerror", (error) => { throw error; });
+    await page.goto("./");
+    const file = test.info().outputPath("Pictures.4x7.mt40");
+    writeFileSync(file, await vocabulary());
+    await page.locator("#boardFile").setInputFiles(file);
+    await expect(page.locator("#appGrid .cell")).toHaveCount(28);
+
+    await openCollectionSettings(page);
+    await openPanel(page, "#symbolPanel");
+    await page.locator("input[webkitdirectory]")
+      .setInputFiles(folder(test.info().outputPath("folder")));
+    await page.locator("#collectionSheetClose").click();
+    await expect(page.locator("#collectionSheet")).toBeHidden();
+    await expect.poll(() => shown(page)).toEqual(expected("p"));
+
+    /* There and back twice. The second visit is the case a cache would hide
+     * and the reported one did not: every page had been seen before. */
+    for (const [name, prefix, other] of [
+      ["Second", "q", "p"], ["_MAIN", "p", "q"], ["Second", "q", "p"], ["_MAIN", "p", "q"],
+    ] as const) {
+      const first = await moveTo(page, name);
+      const want = expected(prefix);
+      const wrong = expected(other);
+      // Each cell this page's picture, or none yet - never the one that was
+      // in its seat a moment ago. The shared column is the same on both pages,
+      // which is why it is left out: it is the column that was never wrong.
+      first.forEach((width, at) => {
+        if (at % 7 === 0 || wrong[at] === 0) return;
+        expect(width, `cell ${at} on ${name}, in the first frame`).not.toBe(wrong[at]);
+        expect([0, want[at]], `cell ${at} on ${name}, in the first frame`).toContain(width);
+      });
+      await expect.poll(() => shown(page)).toEqual(want);
+    }
+  });

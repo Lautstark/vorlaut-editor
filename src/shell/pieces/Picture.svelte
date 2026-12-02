@@ -58,9 +58,12 @@
    *
    * The blob URL is revoked when the image goes, not when the run does. A
    * rerun is a new symbol on the same element, and symbolInto() lets go of the
-   * previous blob itself once the new one is ready - revoking it here first
-   * would pull the picture out from under an image that may not have finished
-   * loading it, and that is an `error` too. What nobody let go of was the last
+   * previous blob itself - at once where the symbol is a different one, since
+   * a cell holding the last page's picture under this page's word is the one
+   * thing worse than an empty cell, and once the new one is ready where it is
+   * the same one asked again. Revoking it here as well would pull the picture
+   * out from under an image that may not have finished loading it, and that is
+   * an `error` too. What nobody let go of was the last
    * blob, on the element being thrown away: one per cell, every time a page
    * was left. `dataset.blobUrl` is where symbolInto() keeps it. */
   $effect(() => {
