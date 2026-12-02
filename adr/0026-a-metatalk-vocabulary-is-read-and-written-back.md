@@ -3,7 +3,8 @@
 **Status:** built · **Date:** 2026-11-30 · **Applies to:**
 [`src/data/metatalk.ts`](../src/data/metatalk.ts), [`src/data/zip.ts`](../src/data/zip.ts),
 [`src/core/types.ts`](../src/core/types.ts), [`src/backend/local.ts`](../src/backend/local.ts),
-[`src/shell/collectionExport.ts`](../src/shell/collectionExport.ts)
+[`src/shell/collectionExport.ts`](../src/shell/collectionExport.ts),
+[`src/editor-app/Cell.svelte`](../src/editor-app/Cell.svelte), [`src/editor-app/buttonSheet.svelte.ts`](../src/editor-app/buttonSheet.svelte.ts)
 
 ## Context
 
@@ -18,6 +19,7 @@ A MetaTalk key knows far more than a button. It names a lexicon entry and its
 word form, a word type, colours, a negation, a popup of related forms, and
 fields nobody here has a meaning for. A button knows five things: what it
 shows, what it says, its picture, its word class and what a press does.
+(It now knows a sixth, its colour; see below.)
 Mapping one onto the other and back would lose everything a button has no
 field for, and the vocabulary that came back would not be the one that went
 in.
@@ -55,6 +57,22 @@ no field in a MetaTalk key.
 4x7 Sammlung, with the favourites as its first column. Export refuses a
 Sammlung whose grid has changed since, rather than writing a file MetaTalk
 would lay out differently.
+
+**A key's colour is the one thing a button gains for MetaTalk** (2026-12-02).
+MetaTalk colours keys by hand: a red key for quick phrases on the start page, a
+light-blue row of articles, the cyan of a link. The person at the talker
+finds keys by those colours, so a Sammlung that hides them is not the board
+they will see. A button therefore carries `keyColor` (`"#rrggbb"`), read from
+the key's `customColorString`, or from its `colorType` where that names one of
+the three colours measured on Bente's talker (link cyan, a lighter cyan, a
+light blue). The board draws it as the cell's fill whatever the Sammlung says
+about word classes. An empty key's colour, which no button stands for, is
+drawn too, and a button put into such a cell starts out wearing it. The sheet
+offers a colour only on a MetaTalk Sammlung. Everywhere else colour stays the
+word class, and a second colour would argue with it. Writing back follows the
+rule above: an unchanged colour is not written. A changed one goes in by
+`colorType` where MetaTalk has one for it, so a link stays MetaTalk's own
+link, and spelled out otherwise.
 
 **A copied button gets a new key id**, because MetaTalk keeps a key's files
 under its id, and two keys with one id would share them.

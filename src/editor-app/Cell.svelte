@@ -13,6 +13,7 @@
   import Negate from "../shell/pieces/Negate.svelte";
   import Picture from "../shell/pieces/Picture.svelte";
   import { appends } from "../data/app_package.js";
+  import { emptyColorAt } from "../data/metatalk.js";
   import type { AppPage } from "../core/types.js";
   import { moveButton, moveShared, pageById } from "./pages.js";
   import { actBadge, actKey, classColor } from "./marks.js";
@@ -60,7 +61,12 @@
    * cell cannot end up dark text on a dark surface by having the class and not
    * the fill. "off" sets neither, and the cell is left as any other. */
   const colour = $derived(held ? classColor(held.wordClass) : "");
-  const fill = $derived(colour && wordColor(board()) === "fill" ? colour : "");
+  /* A MetaTalk key's own colour is its fill whatever the Sammlung says about
+     word classes - AppButton.keyColor. So is an empty MetaTalk key's, which
+     no button stands for. */
+  const own = $derived(held ? held.keyColor ?? ""
+    : board().metatalk ? emptyColorAt(on, board().metatalk!.favorites, board().grid, row, col) : "");
+  const fill = $derived(own || (colour && wordColor(board()) === "fill" ? colour : ""));
   const edge = $derived(colour && wordColor(board()) === "border" ? colour : "");
 
   /* The one cell whose look is the viewer's rather than the collection's.

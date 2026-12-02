@@ -45,6 +45,7 @@ import ButtonRows from "./ButtonRows.svelte";
  * language, not about a tablet - the talker has no word class at all, and the
  * next thing that wants to read a word will want it from there too. */
 import { guessWordClass } from "../data/wordclass.js";
+import { emptyColorAt, KEY_COLORS } from "../data/metatalk.js";
 import { addPage, blankButton } from "./pages.js";
 import { actKey } from "./marks.js";
 import { board, cellHolder, commit, inColumn, page } from "./standing.svelte.js";
@@ -57,6 +58,8 @@ interface Draft {
   negated: boolean;
   wordClass: string;
   act: Act;
+  /** AppButton.keyColor, "" for none. */
+  keyColor: string;
 }
 
 /** The four kinds the sheet offers, which are not the seven the union holds.
@@ -132,6 +135,8 @@ export interface ButtonSheet {
   does: Dropdown;
   targets: Dropdown;
   classes: Dropdown;
+  /** A key's colour, which only a Sammlung read from MetaTalk asks about. */
+  colors: Dropdown | null;
   /** The sentence under the act dropdown, which is the chosen option's own. */
   readonly note: string;
   /** Whether this button leads anywhere, and whether it says anything. */
@@ -144,11 +149,16 @@ export interface ButtonSheet {
 function openButtonSheet(held: AppButton | null, at: [number, number]): Promise<Left> {
   const layout = board();
 
+  /* An empty cell of a MetaTalk page may be coloured, and the button put
+     there starts out wearing that colour, the way the board showed the cell. */
+  const startColor = held ? held.keyColor ?? ""
+    : layout.metatalk ? emptyColorAt(page(), layout.metatalk.favorites, layout.grid, at[0], at[1]) : "";
   const draft: Draft = $state(held
     ? { label: held.label, vocalization: held.vocalization, symbol: held.symbol,
-        negated: Boolean(held.negated), wordClass: held.wordClass, act: held.act }
+        negated: Boolean(held.negated), wordClass: held.wordClass, act: held.act,
+        keyColor: startColor }
     : { label: "", vocalization: "", symbol: "", negated: false, wordClass: "",
-        act: { kind: "append" } });
+        act: { kind: "append" }, keyColor: startColor });
   /* Whether "Neue Seite ..." is what the target list is standing on.
    *
    * Held here rather than written straight into the layout, so that the page
@@ -257,6 +267,26 @@ function openButtonSheet(held: AppButton | null, at: [number, number]): Promise<
     classChosen = true;
   });
 
+  /* MetaTalk's own colours, and a colour read from a key that is none of them
+     as an entry of its own, so opening that key and pressing Fertig keeps it. */
+  const colorChoices: Choice[] = [
+    { value: "", label: t("ui.keycolor_none") },
+    ...KEY_COLORS.map((one) => ({ value: one.hex, label: t(`ui.keycolor_${one.key}`) })),
+  ];
+  if (draft.keyColor && !colorChoices.some((one) => one.value === draft.keyColor)) {
+    colorChoices.push({ value: draft.keyColor, label: t("ui.keycolor_own", { hex: draft.keyColor }) });
+  }
+  /* Whether somebody has said what colour this is. A new link nobody gave a
+     colour becomes MetaTalk's link cyan on Fertig, which is what the talker
+     would give it - so the board shows what the talker will. */
+  let colorChosen = !!held;
+  const colors = layout.metatalk
+    ? dropdown("appColor", colorChoices, draft.keyColor, (value) => {
+      draft.keyColor = value;
+      colorChosen = true;
+    })
+    : null;
+
   /* --- Guessing the word class from the word --------------------------------
    *
    * The class is a second question about a word that has already been typed,
@@ -320,7 +350,7 @@ function openButtonSheet(held: AppButton | null, at: [number, number]): Promise<
   };
 
   const sheet: ButtonSheet = {
-    draft, does, targets, classes,
+    draft, does, targets, classes, colors,
     /* "carry" is the one that answers both with yes: it says its word and it
        leads onward, so it is the only choice that draws Zielseite and
        Gesprochen at once. */
@@ -378,6 +408,11 @@ function openButtonSheet(held: AppButton | null, at: [number, number]): Promise<
     // written before this field existed.
     if (done.negated) target.negated = true;
     else delete target.negated;
+    const color = !colorChosen && !done.keyColor && layout.metatalk && done.act.kind === "goto"
+      ? KEY_COLORS[0].hex : done.keyColor;
+    // Absent rather than empty, for the same reason as negated.
+    if (color) target.keyColor = color;
+    else delete target.keyColor;
     commit();
   };
 

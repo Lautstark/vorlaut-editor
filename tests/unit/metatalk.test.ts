@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { readZip, ZipUnreadable, zipBytes, type ZipMember } from "../../src/data/zip.js";
 import {
-  MetaTalkRefused, PACKAGE_INFO, readVocabulary, vocabularyFileName, writeVocabulary,
+  emptyColorAt, MetaTalkRefused, PACKAGE_INFO, readVocabulary, vocabularyFileName,
+  writeVocabulary,
 } from "../../src/data/metatalk.js";
 import type { AppButton, AppLayout } from "../../src/core/types.js";
 
@@ -17,7 +18,8 @@ import type { AppButton, AppLayout } from "../../src/core/types.js";
  * somebody's board drawn in METACOM, and neither belongs in this repository.
  * It is small and it has one of each thing - a lexicon key, a key with text of
  * its own, a link, a speak-and-go link, a key with its own picture and
- * recording, an empty key in a colour, and a page shorter than the grid.
+ * recording, an empty key in a colour, a link in a colour of its own, and a
+ * page shorter than the grid.
  */
 
 const VOCAB = "AAAAAAAA-0000-4000-8000-000000000001";
@@ -60,6 +62,7 @@ const mainKeys = full({
   4: own("K-ICON", "Bild", { hasCustomImage: true, isAudioOn: true, picName: "M_empty" }),
   5: empty("E-BLUE", "D9E9FDFF"),
   6: link("K-GONE", "Weg", "Unterhaltung"),
+  7: { ...link("K-RED", "Schnell", "Kurz"), colorType: { rawValue: 0 }, customColorString: "E83020FF" },
 });
 
 const pages = {
@@ -137,7 +140,7 @@ describe("reading a vocabulary", () => {
   it("reads each kind of key as the button it is", async () => {
     const { layout } = await read();
     const main = layout.pages[0]!;
-    expect(main.buttons.map((one) => one.label)).toEqual(["Banane", "Saft", "Essen", "ich", "Bild", "Weg"]);
+    expect(main.buttons.map((one) => one.label)).toEqual(["Banane", "Saft", "Essen", "ich", "Bild", "Weg", "Schnell"]);
 
     const banane = buttonOn(layout, MAIN, "Banane");
     expect(banane).toMatchObject({ row: 0, col: 1, symbol: "metacom:banane", wordClass: "noun",
@@ -150,6 +153,22 @@ describe("reading a vocabulary", () => {
     expect(buttonOn(layout, MAIN, "Weg").act).toEqual({ kind: "append" });
   });
 
+  it("reads a key's colour: its own where it has one, MetaTalk's where it names one", async () => {
+    const { layout } = await read();
+    expect(buttonOn(layout, MAIN, "Schnell").keyColor).toBe("#e83020");
+    expect(buttonOn(layout, MAIN, "Essen").keyColor).toBe("#d9ffff");
+    // A plain key has no colour at all, not an empty one.
+    expect("keyColor" in buttonOn(layout, MAIN, "Banane")).toBe(false);
+  });
+
+  it("knows the colour of an empty cell, which no button stands for", async () => {
+    const { layout } = await read();
+    const main = layout.pages[0]!;
+    expect(emptyColorAt(main, layout.metatalk!.favorites, layout.grid, 0, 6)).toBe("#d9e9fd");
+    expect(emptyColorAt(main, layout.metatalk!.favorites, layout.grid, 3, 6)).toBe("");
+    expect(emptyColorAt(main, layout.metatalk!.favorites, layout.grid, 3, 0)).toBe("");
+  });
+
   it("brings its own pictures and keeps its recordings", async () => {
     const { layout, pictures } = await read();
     expect(pictures).toEqual([{ name: "KP_K-ICON.png", bytes: PNG }]);
@@ -158,7 +177,7 @@ describe("reading a vocabulary", () => {
 
   it("makes no button of an empty key", async () => {
     const { layout } = await read();
-    expect(layout.pages[0]!.buttons).toHaveLength(6);
+    expect(layout.pages[0]!.buttons).toHaveLength(7);
     expect(layout.pages[0]!.metatalk!.rest.map((one) => one.index)).toContain(5);
   });
 });
@@ -252,6 +271,33 @@ describe("writing it back", () => {
       id: "NEW-BUTTON", hasCustomText: true, displayText: "Obst", picName: "obst",
       actionType: { rawValue: 3 }, target: "Essen", colorType: { rawValue: 10 },
     });
+  });
+
+  it("writes a colour only onto the key whose colour changed", async () => {
+    const { layout, pictureBytes } = await read();
+    buttonOn(layout, MAIN, "Banane").keyColor = "#fdfdc5";
+    delete buttonOn(layout, MAIN, "Essen").keyColor;
+    buttonOn(layout, MAIN, "Saft").keyColor = "#d9ffff";
+    const keys = (await written(layout, pictureBytes)).page(MAIN);
+    // Spelled out where MetaTalk has no colorType for it...
+    expect(keys[0]).toMatchObject({ colorType: { rawValue: 0 }, customColorString: "FDFDC5FF" });
+    // ...and by colorType where it has, so a link's cyan stays MetaTalk's own.
+    expect(keys[1].colorType).toEqual({ rawValue: 10 });
+    expect(keys[1].customColorString).toBeUndefined();
+    expect(keys[2].colorType).toEqual({ rawValue: 0 });
+    // The lexicon key is still one: a colour is not an edit of its word.
+    expect(keys[0].termWithForm).toBe("N::BANANE##BASE");
+    expect(keys.slice(3)).toEqual(mainKeys.slice(3));
+  });
+
+  it("gives a new key the colour its button wears", async () => {
+    const { layout, pictureBytes } = await read();
+    layout.pages[0]!.buttons.push({
+      id: "new-red", row: 1, col: 3, label: "Hilfe", vocalization: "", symbol: "",
+      wordClass: "", act: { kind: "goto", page: SHORT }, keyColor: "#e83020",
+    });
+    expect((await written(layout, pictureBytes)).page(MAIN)[8])
+      .toMatchObject({ colorType: { rawValue: 0 }, customColorString: "E83020FF" });
   });
 
   it("empties the cell of a deleted button", async () => {

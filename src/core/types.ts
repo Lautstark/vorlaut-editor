@@ -547,6 +547,17 @@ export interface AppButton {
    *  See Act: the reason this is not a boolean beside an optional page id is
    *  that the format cannot represent the states such a pair could express. */
   act: Act;
+  /** The background one key wears on a MetaTalk talker, as "#rrggbb".
+   *
+   *  The exception to wordClass's rule above, and only where the destination
+   *  has no rule of its own: MetaTalk colours keys by hand, one at a time - a
+   *  red key for quick phrases, a blue row of articles, the cyan of a link - and
+   *  that colour is what the person at the talker finds a key by. So it is
+   *  read from the key (data/metatalk.ts's keyColorOf()), drawn as the cell's
+   *  fill, offered by the sheet, and written back only when changed. A
+   *  Sammlung that was not read from MetaTalk never has it. Absent is the
+   *  plain key. ADR 0026. */
+  keyColor?: string;
   /** The MetaTalk key this was read from, as it was read - see MetaTalkVocab. */
   metatalk?: MetaTalkRecord;
 }

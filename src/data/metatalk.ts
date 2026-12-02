@@ -103,6 +103,56 @@ const ACTION = { empty: 0, speak: 1, go: 3, speakAndGo: 4 } as const;
 /** colorType 10 is MetaTalk's link colour, which is what it gives a new link. */
 const LINK_COLOR = 10;
 
+/** The colours MetaTalk names by colorType rather than writing out, as they
+ *  look on the talker. Not in any file: measured off screenshots of Bente's
+ *  device (2026-12-02), which is why only the three seen there are here. A key
+ *  of another colorType reads as plain and keeps its colorType, because an
+ *  untouched colour is never written (keyFor()). */
+const COLOR_TYPES: Readonly<Record<number, string>> = {
+  [LINK_COLOR]: "#d9ffff", 3: "#e0fefe", 4: "#deeafe",
+};
+
+/** The colours the sheet offers a key, by the name it shows them under: the
+ *  ones a MetaTalk vocabulary uses, again measured off the talker. Link is
+ *  first because it is the one MetaTalk itself hands out. */
+export const KEY_COLORS = [
+  { key: "link", hex: COLOR_TYPES[LINK_COLOR]! },
+  { key: "blue", hex: "#d9e9fd" },
+  { key: "yellow", hex: "#fdfdc5" },
+  { key: "pink", hex: "#fdd5e1" },
+  { key: "red", hex: "#e83020" },
+] as const;
+
+/** A key's background as "#rrggbb", or "" for the plain key. Its own colour
+ *  ("RRGGBBAA", alpha ignored - MetaTalk writes FF) wins over its colorType,
+ *  as it does on the talker. */
+export function keyColorOf(key: MetaTalkRecord): string {
+  const own = /^([0-9a-f]{6})[0-9a-f]{2}$/i.exec(text(key.customColorString));
+  if (own) return `#${own[1]!.toLowerCase()}`;
+  return COLOR_TYPES[rawValue(key.colorType)] ?? "";
+}
+
+/** A colour written onto a key: by its colorType where MetaTalk has one for
+ *  it, so a link stays MetaTalk's link, and spelled out otherwise. */
+function writeColor(key: MetaTalkRecord, color: string): void {
+  const type = Object.entries(COLOR_TYPES).find(([, hex]) => hex === color)?.[0];
+  delete key.customColorString;
+  key.colorType = { rawValue: type ? Number(type) : 0 };
+  if (color && !type) key.customColorString = `${color.slice(1).toUpperCase()}FF`;
+}
+
+/** The colour of an empty cell of a page read from MetaTalk, or "". An empty
+ *  key is not a button, but it can be coloured - a blue row waiting for the
+ *  afternoon's plan - and the board shows it, and a button put there starts
+ *  out wearing it. */
+export function emptyColorAt(page: AppPage | undefined, firstColumn: MetaTalkPage | undefined,
+                             grid: GridSize, row: number, col: number): string {
+  const source = col === 0 ? firstColumn : page?.metatalk;
+  const index = col === 0 ? row : row * (grid.columns - 1) + col - 1;
+  const key = source?.rest.find((one) => one.index === index)?.key;
+  return key ? keyColorOf(key) : "";
+}
+
 /** MetaTalk's word types as the editor's word classes - boot_data.ts's
  *  WORD_CLASSES. The classes are for drawing only: a key's word type is the
  *  lexicon's and is never written from here (see keyFor()). */
@@ -111,8 +161,8 @@ const CLASS_OF_TYPE: Record<string, string> = {
   ART: "misc", EXTRA_LW: "misc", CONJ: "misc", PHR: "social",
 };
 
-/** The five things a button knows, as a key reads into them. */
-type Fields = Pick<AppButton, "label" | "vocalization" | "symbol" | "wordClass" | "act">;
+/** The things a button knows, as a key reads into them. */
+type Fields = Pick<AppButton, "label" | "vocalization" | "symbol" | "wordClass" | "act" | "keyColor">;
 
 /** A key's own picture, under the name it is stored as in this browser. */
 const pictureName = (keyId: string): string => `KP_${keyId}.png`;
@@ -139,12 +189,14 @@ function fieldsOf(key: MetaTalkRecord, pageIds: ReadonlyMap<string, string>): Fi
     : page && action === ACTION.speakAndGo ? { kind: "goto", page, alsoAppend: true }
       : { kind: "append" };
 
+  const keyColor = keyColorOf(key);
   return {
     label,
     vocalization: said && said !== label ? said : "",
     symbol,
     wordClass: CLASS_OF_TYPE[text(key.wordType)] ?? "",
     act,
+    ...(keyColor ? { keyColor } : {}),
   };
 }
 
@@ -320,6 +372,7 @@ function writeAct(key: MetaTalkRecord, act: Act, at: Writing, isNew: boolean): v
   const go = (page: string, speak: boolean) => {
     key.actionType = { rawValue: speak ? ACTION.speakAndGo : ACTION.go };
     key.target = at.names.get(page) ?? NONE;
+    // Only where the button has no colour of its own; keyFor() writes that.
     if (isNew) key.colorType = { rawValue: LINK_COLOR };
   };
   switch (act.kind) {
@@ -385,6 +438,11 @@ async function keyFor(button: AppButton, at: Writing, dir: string,
   const target = button.act.kind === "goto" ? at.names.get(button.act.page) : undefined;
   if (!was || !sameAct(was.act, button.act) || (target !== undefined && target !== key.target)) {
     writeAct(key, button.act, at, !read);
+  }
+  // A new key with no colour keeps what writeAct() gave it, which for a link
+  // is MetaTalk's link colour.
+  if (was ? (was.keyColor ?? "") !== (button.keyColor ?? "") : button.keyColor) {
+    writeColor(key, button.keyColor ?? "");
   }
   if (!was || was.symbol !== button.symbol) {
     await writePicture(key, button.symbol, at, media, dir, id);
