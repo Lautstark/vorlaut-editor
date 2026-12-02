@@ -31,6 +31,7 @@
   import TopBar from "@lautstark/design/svelte/TopBar";
   import WorkHead from "./WorkHead.svelte";
   import Conflict from "./Conflict.svelte";
+  import FolderNotice from "./FolderNotice.svelte";
   import Footer from "./Footer.svelte";
   import Legal from "./Legal.svelte";
   import SettingsSheet from "./SettingsSheet.svelte";
@@ -115,6 +116,9 @@
     <WorkHead />
 
     <main>
+      <!-- A folder the browser let go of: said here, on the page, with the one
+           button that asks for it back. FolderNotice.svelte. -->
+      <FolderNotice />
       <Conflict />
 
       <div bind:this={hole} id="editor"></div>
