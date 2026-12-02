@@ -66,7 +66,7 @@ import { openDB, type DBSchema, type IDBPDatabase, type IDBPObjectStore, type St
 import type { CollectionList, CollectionRef, HeldLayout, Layout, SaveResult, Settings }
   from "../core/types.js";
 import { touched } from "./changed.js";
-import { adopt, adopted, isStore, pushKind, readKind } from "./folder.js";
+import { adopt, adopted, isStale, isStore, pushKind, readKind } from "./folder.js";
 import { later, migrate, MISSING_STEP, type OldDB, type OldTx } from "./migrations.js";
 import { bringTextForward } from "./upgrade.js";
 import { cacheStore, type CacheStore } from "@lautstark/stimmquelle/browser";
@@ -318,6 +318,7 @@ function createSchema(db: IDBPDatabase<VorlautDB>): void {
  * next start.
  */
 export async function wipeEverything(): Promise<void> {
+  await reading;
   const db = await open();
   const tx = db.transaction([COLLECTIONS, LAYOUTS, MARKS, SETTINGS, "symbols"], "readwrite");
   await Promise.all([
@@ -404,32 +405,90 @@ async function mirror(): Promise<void> {
    four slots and the set's picture still on `BoardSet.symbol`, and
    normalizeLayout() padded the fifth key in at the end instead of at
    PAGE_KEY. Each record that moves gets `updatedAt` one later, like the step's,
-   so the next mirror writes the new text back and the folder catches up. */
-export async function pullFromFolder(): Promise<boolean> {
+   so the next mirror writes the new text back and the folder catches up.
+
+   **True only where the browser's copy was replaced**, and it is replaced only
+   where the folder holds something else. Since adr/0027 the page is drawn from
+   this copy before the folder is read, so "something else" is what decides
+   whether the page has to be drawn again - and on the start a person makes on
+   the machine they last worked on, it does not. Compared on what a person can
+   see and what the mirror compares: the ids, each Sammlung's name and stamp,
+   each layout's text and stamp. After the bringing forward, so a folder one
+   version behind is the same as the copy the step already brought forward,
+   rather than a difference on every start until somebody edits.
+
+   A read that could not reach the folder leaves the copy alone: an empty
+   answer with the status `stale` is sicherung saying "I do not know", and
+   replacing the copy with it would be an empty library on screen. */
+export function pullFromFolder(): Promise<boolean> {
+  const replaced = pull();
+  /* Held for good once the copy has been replaced: what is on screen was drawn
+     from the one before, so a write planned against it must not land. Every
+     caller reloads on true - main.ts, the watch, and the store panel after
+     adopting - and this is what makes the moment between the answer and the
+     reload safe rather than short. */
+  reading = replaced.then((yes) => (yes ? new Promise<never>(() => {}) : undefined),
+                          () => undefined);
+  return replaced;
+}
+
+async function pull(): Promise<boolean> {
   if (!isStore() || !(await adopted())) return false;
   const db = await open();
   const [collections, layouts] = await Promise.all([
     readKind<{ id: string; name: string; updatedAt: number }>("sammlungen"),
     readKind<StoredLayout>("layouts"),
   ]);
+  if (isStale()) return false;
+  const moved = new Set<string>();
+  const incoming = {
+    layouts: layouts.map((one) => {
+      const next = typeof one.text === "string" ? bringTextForward(one.text) : null;
+      if (next === null) return one;
+      moved.add(one.id);
+      return { ...one, text: next, updatedAt: later(one as unknown as Record<string, unknown>) };
+    }),
+    collections: collections.map((one) =>
+      moved.has(one.id) ? { ...one, updatedAt: later(one) } : one),
+  };
+  // Compared and written in one transaction, so no write lands between the two.
   const tx = db.transaction([COLLECTIONS, LAYOUTS], "readwrite");
+  const [here, held] = await Promise.all([
+    tx.objectStore(COLLECTIONS).getAll(),
+    tx.objectStore(LAYOUTS).getAll(),
+  ]);
+  if (same(incoming.collections, here, ["name", "updatedAt"])
+      && same(incoming.layouts, held, ["text", "updatedAt"])) {
+    await tx.done;
+    return false;
+  }
   await tx.objectStore(COLLECTIONS).clear();
   await tx.objectStore(LAYOUTS).clear();
-  const moved = new Set<string>();
-  for (const one of layouts) {
-    const next = typeof one.text === "string" ? bringTextForward(one.text) : null;
-    if (next !== null) moved.add(one.id);
-    await tx.objectStore(LAYOUTS).put(next === null ? one
-      : { ...one, text: next, updatedAt: later(one as unknown as Record<string, unknown>) });
-  }
-  for (const one of collections) {
-    await tx.objectStore(COLLECTIONS).put(moved.has(one.id)
-      ? { ...one, updatedAt: later(one) } : one);
-  }
+  for (const one of incoming.layouts) await tx.objectStore(LAYOUTS).put(one);
+  for (const one of incoming.collections) await tx.objectStore(COLLECTIONS).put(one);
   await tx.done;
   touched();
   return true;
 }
+
+/** The same records by id, agreeing on every field named. */
+function same<T extends { id: string }>(there: T[], here: T[], fields: (keyof T)[]): boolean {
+  if (there.length !== here.length) return false;
+  const byId = new Map(here.map((one) => [one.id, one]));
+  return there.every((one) => {
+    const mine = byId.get(one.id);
+    return mine !== undefined && fields.every((field) => one[field] === mine[field]);
+  });
+}
+
+/* A read of the folder under way, which every write into the two stores it
+   replaces waits for first. Writes into the marks, the settings and the files
+   do not: a pull touches none of them.
+
+   What is left open, knowingly: a write that has already passed this line when
+   a read begins - the watch's, thirty seconds into an edit - can be cleared by
+   it. adr/0027 says why the page did not close that too. */
+let reading: Promise<unknown> = Promise.resolve();
 
 /* Connecting a folder for the first time is the migration with a before and an
    after. A folder that is already a store replaces what this browser holds; one
@@ -797,6 +856,7 @@ export async function readCollections(): Promise<CollectionList> {
  * the device - see core/editor.ts. This file knows how to keep one and nothing
  * about what is in it. */
 export async function createCollection(name: string, layout: Layout): Promise<string> {
+  await reading;
   // Hashed before the transaction, deliberately - see versionOf().
   const text = serialise(layout);
   const version = await versionOf(text);
@@ -819,6 +879,7 @@ export async function createCollection(name: string, layout: Layout): Promise<st
 }
 
 export async function renameCollection(id: string, name: string): Promise<void> {
+  await reading;
   const db = await open();
   const tx = db.transaction([COLLECTIONS], "readwrite");
   const collections = tx.objectStore(COLLECTIONS);
@@ -844,6 +905,7 @@ export async function renameCollection(id: string, name: string): Promise<void> 
  * is no such order left to accidentally mean.
  */
 export async function deleteCollection(id: string): Promise<void> {
+  await reading;
   const db = await open();
   const tx = db.transaction(BOARDS, "readwrite");
   const collections = tx.objectStore(COLLECTIONS);
@@ -866,6 +928,7 @@ export async function deleteCollection(id: string): Promise<void> {
 
 /** Which Sammlung the page is editing. */
 export async function useCollection(id: string): Promise<void> {
+  await reading;
   const db = await open();
   const tx = db.transaction([COLLECTIONS, MARKS], "readwrite");
   // Checked against the registry in the same transaction, so that "open this
@@ -906,6 +969,7 @@ export interface IncomingCollection {
  */
 export async function replaceCollections(incoming: IncomingCollection[],
                                     current: string | null): Promise<CollectionList> {
+  await reading;
   // Hashed before the transaction, like every other write here - see versionOf().
   //
   // Annotated because an empty array literal has nothing to infer an element
@@ -995,6 +1059,7 @@ export async function readLayout(): Promise<HeldLayout> {
  * against, so by the time the comparison happens there is already a registry row
  * and an open board to take back. */
 export async function writeLayout(layout: Layout, expected: string | null): Promise<SaveResult> {
+  await reading;
   // Outside the transaction, deliberately - see versionOf().
   const text = serialise(layout);
   const version = await versionOf(text);

@@ -33,6 +33,7 @@ const folder = {
 
 vi.mock("../../src/data/folder.js", () => ({
   isStore: () => true,
+  isStale: () => false,
   adopted: async () => true,
   readKind: async (kind: "sammlungen" | "layouts") => structuredClone(folder[kind]),
   pushKind: async () => {},
