@@ -36,7 +36,7 @@ vi.mock("../../src/data/folder.js", () => ({
   isStale: () => false,
   adopted: async () => true,
   readKind: async (kind: "sammlungen" | "layouts") => structuredClone(folder[kind]),
-  pushKind: async () => {},
+  pushKind: async () => [],
   adopt: async () => ({ adopted: true }),
 }));
 

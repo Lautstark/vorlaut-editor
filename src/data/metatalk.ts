@@ -304,14 +304,15 @@ export type PictureBytes = (reference: string) => Promise<Bytes | null>;
 
 /** The members of the .mt40, and how many pictures could not go in with it -
  *  a reference this browser cannot resolve, or a picture that is not a PNG,
- *  which is the only kind MetaTalk takes. */
+ *  which is the only kind MetaTalk takes. Making one a PNG is the caller's
+ *  `PictureBytes`, which has a browser to draw with; see exportVocabulary(). */
 export interface WrittenVocabulary {
   members: ZipMember[];
   missing: number;
 }
 
 const PNG = [0x89, 0x50, 0x4e, 0x47];
-const isPng = (bytes: Bytes): boolean => PNG.every((byte, at) => bytes[at] === byte);
+export const isPng = (bytes: Bytes): boolean => PNG.every((byte, at) => bytes[at] === byte);
 
 /** A key nobody has written before, in the shape MetaTalk gives a key with
  *  text of its own. Its fields are set by keyFor(). */

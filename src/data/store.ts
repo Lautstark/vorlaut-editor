@@ -376,15 +376,21 @@ export async function boardTotals(): Promise<{ sammlungen: number; tasten: numbe
   return { sammlungen: collections.length, tasten };
 }
 
-async function mirror(): Promise<void> {
-  if (!isStore()) return;
+/* True where the folder had moved on under a record and it was left alone -
+   see pushKind. Only writeLayout() acts on it; for the others the watch brings
+   the folder's copy in, as it would anybody else's edit. */
+async function mirror(): Promise<boolean> {
+  if (!isStore()) return false;
   const db = await open();
   const [collections, layouts] = await Promise.all([
     db.getAll(COLLECTIONS),
     db.getAll(LAYOUTS),
   ]);
-  await pushKind("sammlungen", collections);
-  await pushKind("layouts", layouts.map((one) => ({ ...one, updatedAt: one.updatedAt ?? 0 })));
+  const moved = [
+    ...await pushKind("sammlungen", collections),
+    ...await pushKind("layouts", layouts.map((one) => ({ ...one, updatedAt: one.updatedAt ?? 0 }))),
+  ];
+  return moved.length > 0;
 }
 
 /* The folder is the truth where one is connected: on start it is read and the
@@ -1057,7 +1063,12 @@ export async function readLayout(): Promise<HeldLayout> {
  * something this function has to be careful about. That is not belt and braces:
  * a first write mints a Sammlung *before* there is a stored version to compare
  * against, so by the time the comparison happens there is already a registry row
- * and an open board to take back. */
+ * and an open board to take back.
+ *
+ * The folder is the second writer, and it answers the same way: where somebody
+ * else wrote a file this mirror was about to replace, the mirror leaves it, and
+ * this says {conflict: true, from: "folder"}. The browser's copy has the edit by
+ * then; it is the folder that does not, and the folder is the truth (folder.ts). */
 export async function writeLayout(layout: Layout, expected: string | null): Promise<SaveResult> {
   await reading;
   // Outside the transaction, deliberately - see versionOf().
@@ -1100,11 +1111,13 @@ export async function writeLayout(layout: Layout, expected: string | null): Prom
 
   await layouts.put({ id, text, version, updatedAt: Date.now() });
   await tx.done;
-  await mirror();
+  const moved = await mirror();
 
   // Only a write that actually landed. A conflict wrote nothing, and
-  // announcing one would back up the layout this tab lost.
+  // announcing one would back up the layout this tab lost. One the folder
+  // refused did land, here: a backup of it is a copy of somebody's edit.
   touched();
+  if (moved) return { conflict: true, from: "folder" };
   return { conflict: false, saved: JSON.parse(text), version };
 }
 

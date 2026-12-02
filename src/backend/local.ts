@@ -1246,6 +1246,49 @@ async function readVocabularyFile(bytes: Uint8Array<ArrayBuffer>): Promise<ReadF
 }
 
 /**
+ * A picture as a PNG, for MetaTalk, which takes no other kind - or null.
+ *
+ * A PNG goes as it is: the pictures a vocabulary brought with it come back
+ * byte for byte. Anything else was counted missing and left out until
+ * 2026-12-03, and that was every photo somebody had chosen - a phone takes
+ * JPEGs, and an iPhone's HEIC has been made a JPEG when it is chosen since
+ * shell/pieces/Pick.svelte learnt to. So a picture this browser can draw is
+ * drawn and written as a PNG, through bakeImage(), the app package's own:
+ * fitted into 512 pixels, because a photo is several thousand across and as
+ * a PNG would be megabytes per key, for a picture MetaTalk shows the size of
+ * a thumb.
+ *
+ * A HEIC kept from before that is the one this browser cannot draw outside
+ * Safari. It goes through the same converter the picker uses, fetched only
+ * when one turns up. What neither can read - a damaged file - stays missing,
+ * and the status line counts it.
+ */
+async function asPng(bytes: Uint8Array<ArrayBuffer>): Promise<Uint8Array<ArrayBuffer> | null> {
+  if (metatalk.isPng(bytes)) return bytes;
+  const drawn = await drawnAsPng(new Blob([bytes]));
+  if (drawn) return drawn;
+  try {
+    const { isHeic, heicTo } = await import("heic-to");
+    const blob = new Blob([bytes]);
+    if (!(await isHeic(blob as File))) return null;
+    return await drawnAsPng(await heicTo({ blob, type: "image/png" }));
+  } catch {
+    return null;
+  }
+}
+
+async function drawnAsPng(blob: Blob): Promise<Uint8Array<ArrayBuffer> | null> {
+  const url = URL.createObjectURL(blob);
+  try {
+    return (await bakeImage(await symbols.loadImage(url))).bytes;
+  } catch {
+    return null;
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
+/**
  * The open Sammlung as the MetaTalk vocabulary it was read from, edits and all.
  *
  * Only a Sammlung that came out of an .mt40 has one: what makes a vocabulary
@@ -1260,7 +1303,10 @@ export async function exportVocabulary(name: string): Promise<{ blob: Blob; miss
   if (!layout || !isApp(layout)) {
     throw new metatalk.MetaTalkRefused("not-from-metatalk", "this is not a tablet Sammlung");
   }
-  const written = await metatalk.writeVocabulary(layout, name, sourceBytes);
+  const written = await metatalk.writeVocabulary(layout, name, async (reference) => {
+    const bytes = await sourceBytes(reference);
+    return bytes && await asPng(bytes);
+  });
   return {
     blob: new Blob([await zipBytes(written.members)], { type: "application/zip" }),
     missing: written.missing,

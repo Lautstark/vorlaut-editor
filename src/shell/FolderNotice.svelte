@@ -27,6 +27,7 @@
   import { metacomProvider } from "../data/symbols.js";
   import { LANG } from "../core/boot.js";
   import { words } from "./live.svelte.js";
+  import { conflict } from "./conflict.svelte.js";
 
   const gates = [ablageGate(ablage), metacomGate(metacomProvider)];
 
@@ -41,7 +42,11 @@
     if (!granted.some((gate) => gate.holds === "data")) return;
     if (await pullFromFolder()) { location.reload(); return; }
     if (await adopted()) {
-      watchFolder(() => void pullFromFolder().then((yes) => { if (yes) location.reload(); }));
+      // Held while the banner waits on the person, as main.ts's watch is.
+      watchFolder(() => {
+        if (conflict.fromFolder) return;
+        void pullFromFolder().then((yes) => { if (yes) location.reload(); });
+      });
     }
   }
 </script>

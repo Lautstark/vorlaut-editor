@@ -1,14 +1,9 @@
 import { expect, test, type Page } from "@playwright/test";
 import {
-  fakeFolders, readFolders, rememberMetacomFolder, writeFolders,
+  chooseDataFolder, either, fakeFolders, readFolders, rememberMetacomFolder, writeFolders,
 } from "./folders.js";
-import { WORDS as DATA } from "@lautstark/sicherung/daten-panel";
-import { WORDS as WHERE } from "@lautstark/sicherung/ablage-panel";
 import { WORDS as ACCESS } from "@lautstark/sicherung/folder-access";
 
-/** A button's name in either language, out of the package's own tables. */
-const either = (de: string, en: string) =>
-  new RegExp(`^(${[de, en].map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|")})$`);
 const NEWER = "From the folder";
 
 /*
@@ -28,23 +23,6 @@ const rows = (page: Page) => page.locator("#collectionList .collections__item");
 async function start(page: Page): Promise<void> {
   await fakeFolders(page);
   await page.goto("./");
-  await expect(page.locator("#device .cell")).toHaveCount(6);
-}
-
-/** Makes „Lautstark“ the store through „Deine Daten“, as a person would. */
-async function chooseDataFolder(page: Page): Promise<void> {
-  await writeFolders(page, { permission: { Lautstark: "granted" } });
-  await page.evaluate(() => {
-    (window as unknown as { showDirectoryPicker: () => Promise<File> })
-      .showDirectoryPicker = async () => new File([], "Lautstark");
-  });
-  await page.locator("#settingsLink").click();
-  const panel = page.locator("#dataPanel");
-  if ((await panel.getAttribute("open")) === null) await panel.locator("> summary").click();
-  await page.locator("#whereBox").getByRole("button", { name: either(DATA.de.pick, DATA.en.pick) }).click();
-  const reloaded = page.waitForEvent("load");
-  await page.locator("#whereBox").getByRole("button", { name: either(WHERE.de.direct("Lautstark"), WHERE.en.direct("Lautstark")) }).click();
-  await reloaded;
   await expect(page.locator("#device .cell")).toHaveCount(6);
 }
 

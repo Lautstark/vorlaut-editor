@@ -8,7 +8,8 @@
    * are about `layoutVersion`, which does not leave that file. */
   import { t } from "./live.svelte.js";
   import { conflict } from "./conflict.svelte.js";
-  import { keepMine, load } from "../core/save.js";
+  import { keepMine, load, takeFolders } from "../core/save.js";
+  import { pullFromFolder } from "../data/store.js";
   import { status } from "./dom.js";
   import { reason } from "../core/errors.js";
 
@@ -28,5 +29,5 @@
 <div class="conflict" id="conflict" class:show={conflict.shown}>
   <span id="conflictText">{conflict.text}</span>
   <button id="overwriteBtn" class="btn" type="button" onclick={() => answer(keepMine)}>{t("ui.keep_mine")}</button>
-  <button id="reloadBtn" class="btn" type="button" onclick={() => answer(load)}>{t("ui.reload")}</button>
+  <button id="reloadBtn" class="btn" type="button" onclick={() => answer(conflict.fromFolder ? () => takeFolders(pullFromFolder) : load)}>{t("ui.reload")}</button>
 </div>
