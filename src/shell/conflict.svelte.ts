@@ -18,4 +18,8 @@ export const conflict = $state({
    *  holding something other than what went out - and only save.ts can tell
    *  them apart. */
   text: "",
+  /** Whether the other writer was somebody writing to the chosen folder rather
+   *  than another tab. Then "Neu laden" means the folder's copy, which this
+   *  browser does not hold, and the watch leaves it to the person to say so. */
+  fromFolder: false,
 });

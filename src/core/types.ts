@@ -675,6 +675,10 @@ export interface HeldLayout {
  *  throw, because the caller has something to say about it. */
 export interface SaveResult {
   conflict?: boolean;
+  /** Who wrote first: unset for another tab of this page, "folder" for
+   *  somebody's write to the chosen folder that this one's mirror would have
+   *  replaced. Only with `conflict`. */
+  from?: "folder";
   saved?: Layout;
   version?: string | null;
 }

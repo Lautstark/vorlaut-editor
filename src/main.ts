@@ -97,7 +97,14 @@ const { start } = await import("./app.js");
 start();
 
 if (await replaced) location.reload();
-/* Somebody else's edit, arriving as a file that changed under this browser. */
+/* Somebody else's edit, arriving as a file that changed under this browser.
+   Not while the save banner says the folder refused this page's edit: the
+   change the watch sees is that very file, and taking it is one of the
+   banner's two answers - the person's, not a timer's. */
 else if (await adopted()) {
-  watchFolder(() => void pullFromFolder().then((yes) => { if (yes) location.reload(); }));
+  const { conflict } = await import("./shell/conflict.svelte.js");
+  watchFolder(() => {
+    if (conflict.fromFolder) return;
+    void pullFromFolder().then((yes) => { if (yes) location.reload(); });
+  });
 }

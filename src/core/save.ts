@@ -20,6 +20,13 @@ let layoutVersion: string | null = null;   // the state this page loaded
 // and read by two: the prompt on the way out of the window, and saveNow(),
 // which declines to write when there is nothing behind the call.
 let unsaved = false;
+// A write that has been under way for longer than any write should take. Set
+// by doSave()'s timer, put down when the write settles, and read by
+// saveSoon() so that typing on does not paper over it with "not saved yet".
+let slow = false;
+// Ten seconds: a write to a folder on this machine takes milliseconds, and
+// one on a share across the house well under a second.
+const SLOW_SAVE = 10_000;
 
 /* The arriving layout's language, shown - and deliberately not put in force.
  *
@@ -62,6 +69,7 @@ export async function load() {
   // touches - and it stays first only because that is where it has always been.
   sayCollectionLanguage();
   conflict.shown = false;
+  conflict.fromFolder = false;
   unsaved = false;
   status("");
   // Which editor this Sammlung needs, put on screen, and then told to let go
@@ -76,7 +84,7 @@ export async function load() {
 export function saveSoon() {
   clearTimeout(saveTimer);
   unsaved = true;
-  status(t("ui.unsaved"));
+  status(t(slow ? "ui.save_slow" : "ui.unsaved"));
   saveTimer = setTimeout(save, 1000);
 }
 
@@ -196,14 +204,35 @@ export function save() {
   return saveChain;
 }
 
+/* A write that does not come back is said, not waited out in silence.
+ *
+ * On 2026-12-02 one did not come back for minutes: the folder write under it
+ * had opened its swap file and the page stopped running before it closed it
+ * (data/folder.ts). Every save after it queues on saveChain, so the line said
+ * "noch nicht gespeichert" - true, and indistinguishable from the second after
+ * a keystroke. Now it says that the write is stuck, until the write settles. */
 async function doSave() {
   clearTimeout(saveTimer);
+  const stuck = setTimeout(() => { slow = true; status(t("ui.save_slow")); }, SLOW_SAVE);
+  try {
+    await saveOnce();
+  } finally {
+    clearTimeout(stuck);
+    slow = false;
+  }
+}
+
+async function saveOnce() {
   try {
     const result = await saveLayout(state.layout, layoutVersion);
     if (result.conflict) {
       // Nothing was written. Which of the two states counts is not this
-      // page's decision to make.
+      // page's decision to make. layoutVersion stays where it was, so that a
+      // keystroke after this conflicts again rather than going out over
+      // whoever wrote first - the folder's writer too, whose file the next
+      // mirror would otherwise replace without asking.
       conflict.text = t("ui.conflict_elsewhere");
+      if (result.from === "folder") conflict.fromFolder = true;
       conflict.shown = true;
       status(t("ui.not_saved"));
       return;
@@ -228,6 +257,7 @@ async function doSave() {
 
     unsaved = false;
     conflict.shown = false;
+    conflict.fromFolder = false;
     statusRests(t("ui.saved"));
   } catch (error) {
     status(t("ui.save_failed", { error: reason(error) }));
@@ -243,6 +273,21 @@ export async function keepMine(): Promise<void> {
   const fresh = await loadLayout(editorFor(FIRST_TARGET).blank());
   layoutVersion = fresh.version;
   await save();
+}
+
+/** The banner's second answer where the folder was the other writer: the
+ * folder's copy, which load() cannot give - load() reads this browser's, and
+ * that holds the edit the folder refused.
+ *
+ * `pull` is the folder read (data/store.ts's pullFromFolder, handed in by the
+ * banner because this file does not reach into data/). The edit on screen is
+ * let go of first: it is what the person just chose to drop, and leaving
+ * `unsaved` up would have the reload ask them a second time. */
+export async function takeFolders(pull: () => Promise<boolean>): Promise<void> {
+  clearTimeout(saveTimer);
+  unsaved = false;
+  if (await pull()) location.reload();
+  else await load();
 }
 
 /** Whoever closes the window while something is outstanding should notice.

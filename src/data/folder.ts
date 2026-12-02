@@ -61,16 +61,27 @@ const canWrite = () => isStore() && !isStale();
    stay open. So a change is mirrored afterwards, wholesale.
 
    Through `writeAll`, so a folder that goes out of reach partway stops the batch
-   instead of running silently to the end writing nothing. */
+   instead of running silently to the end writing nothing.
+
+   **And only over what the listing saw.** What to write is decided from `there`,
+   and the write commits later - usually a moment later, but on 2026-12-02 a
+   layout's swap file stayed open from 23:47 until the tab was reloaded minutes
+   after, and its close put the 23:47 text over a layout another programme had
+   written at 23:50. A household's photo assignments went with it. `over` has
+   sicherung read each file again just before the commit and refuse one that no
+   longer holds the stamp listed here. The ids refused come back, so the save
+   can say "Nicht gespeichert" instead of having written over somebody. */
 export async function pushKind(
   kind: Kind,
   records: { id: string; updatedAt: number }[],
-): Promise<void> {
-  if (!canWrite()) return;
+): Promise<string[]> {
+  if (!canWrite()) return [];
   const there = new Map((await ablage.list(kind)).map((item) => [item.id, item.updatedAt]));
   const here = new Set(records.map((record) => record.id));
-  await ablage.writeAll(kind, records.filter((r) => there.get(r.id) !== r.updatedAt));
+  const went = await ablage.writeAll(kind, records.filter((r) => there.get(r.id) !== r.updatedAt),
+                                     { over: there });
   for (const id of there.keys()) if (!here.has(id)) await ablage.remove(kind, id);
+  return went.moved.map((record) => record.id);
 }
 
 export const readKind = <T>(kind: Kind) => ablage.all(kind) as Promise<T[]>;

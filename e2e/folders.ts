@@ -1,4 +1,6 @@
-import type { Page } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
+import { WORDS as DATA } from "@lautstark/sicherung/daten-panel";
+import { WORDS as WHERE } from "@lautstark/sicherung/ablage-panel";
 
 /**
  * Remembered folders whose permission the browser has withdrawn, without a
@@ -19,6 +21,11 @@ import type { Page } from "@playwright/test";
  * permission gone and `requestPermission()` putting it back.
  *
  * `asked()` lists the folders the page requested permission for, in order.
+ *
+ * `window.e2eWhileOpen`, where a test sets one, is awaited inside every
+ * write after its bytes and before its close - the moment another programme's
+ * write lands when a tab stops running with a swap file open, which is what
+ * happened on 2026-12-02. It is handed the file's path.
  */
 const KEY = "e2e.folders";
 
@@ -63,7 +70,10 @@ function install(key: string): void {
       const path = this.path;
       let text = "";
       return {
-        async write(data: unknown) { text = typeof data === "string" ? data : await (data as Blob).text(); },
+        async write(data: unknown) {
+          text = typeof data === "string" ? data : await (data as Blob).text();
+          await (window as { e2eWhileOpen?: (path: string) => unknown }).e2eWhileOpen?.(path);
+        },
         async close() { const s = load(); s.files[path] = text; save(s); },
         async abort() {},
       };
@@ -194,4 +204,25 @@ export async function rememberMetacomFolder(page: Page, root: string, pictures: 
       tx.onerror = () => reject(tx.error);
     };
   }), { root, pictures });
+}
+
+/** A button's name in either language, out of the package's own tables. */
+export const either = (de: string, en: string) =>
+  new RegExp(`^(${[de, en].map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|")})$`);
+
+/** Makes „Lautstark“ the store through „Deine Daten“, as a person would. */
+export async function chooseDataFolder(page: Page): Promise<void> {
+  await writeFolders(page, { permission: { Lautstark: "granted" } });
+  await page.evaluate(() => {
+    (window as unknown as { showDirectoryPicker: () => Promise<File> })
+      .showDirectoryPicker = async () => new File([], "Lautstark");
+  });
+  await page.locator("#settingsLink").click();
+  const panel = page.locator("#dataPanel");
+  if ((await panel.getAttribute("open")) === null) await panel.locator("> summary").click();
+  await page.locator("#whereBox").getByRole("button", { name: either(DATA.de.pick, DATA.en.pick) }).click();
+  const reloaded = page.waitForEvent("load");
+  await page.locator("#whereBox").getByRole("button", { name: either(WHERE.de.direct("Lautstark"), WHERE.en.direct("Lautstark")) }).click();
+  await reloaded;
+  await expect(page.locator("#device .cell")).toHaveCount(6);
 }
