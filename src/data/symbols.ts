@@ -395,6 +395,14 @@ export const arasaacFile = (id: string, monochrome = false): string =>
 export const arasaacMonochromeUrl = (id: string): Promise<string | null> =>
   arasaac.getMonochromeImageUrl(id);
 
+/** Pictures a MetaTalk vocabulary names that the talker draws itself, and the
+ * METACOM picture that shows the same thing. The key keeps MetaTalk's name, so
+ * the talker keeps its own picture; this is only what is drawn here. m_home is
+ * the start key's house, and the one stood in for it is shell/homekey.ts's. */
+const STANDS_IN: Readonly<Record<string, string>> = {
+  m_home: "METACOM_Symbole/Symbole_PNG/PNG_ohne_Rahmen/Haus/haus4SW",
+};
+
 /** A metacom: reference's picture, from the name the reference is — a bare
  * stem ("ja") or a folder-qualified one ("PNG_ohne_Rahmen/ja").
  *
@@ -406,7 +414,7 @@ export const arasaacMonochromeUrl = (id: string): Promise<string | null> =>
  * replaces - capped at 24 ranked hits, a stem behind a common word family
  * simply fell off the end. */
 export async function metacomImageByName(name: string): Promise<string | null> {
-  const path = metacom.idForName(name);
+  const path = metacom.idForName(STANDS_IN[name] ?? name);
   return path ? metacom.getImageUrl(path) : null;
 }
 

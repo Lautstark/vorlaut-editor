@@ -35,6 +35,7 @@ await symbols.readMetacomFiles([
   fileAt("METACOM_9/PNG_mit_Rahmen/ja.png"),
   fileAt("METACOM_9/PNG_ohne_Rahmen/ja.png"),
   fileAt("METACOM_9/PNG_mit_Rahmen/nein.png"),
+  fileAt("METACOM_9/PNG_ohne_Rahmen/Haus/haus4SW.png"),
 ]);
 
 /* --- what a pick stores -------------------------------------------------- */
@@ -80,6 +81,10 @@ check("both shapes come back as a picture, through the page's own funnel",
       Boolean(await symbols.metacomImageByName("ja"))
       && Boolean(await symbols.metacomImageByName("PNG_ohne_Rahmen/ja"))
       && (await symbols.metacomImageByName("PNG_ohne_Rahmen/nirgends")) === null);
+
+check("MetaTalk's own start key shows METACOM's house, which it does not have by name",
+      Boolean(await symbols.metacomImageByName("m_home"))
+      && (await symbols.metacomImageByName("m_nirgends")) === null);
 
 /* --- the id shapes bildquelle produces ------------------------------------ */
 

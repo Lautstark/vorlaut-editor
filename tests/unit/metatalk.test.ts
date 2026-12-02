@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { readZip, ZipUnreadable, zipBytes, type ZipMember } from "../../src/data/zip.js";
 import {
-  emptyColorAt, MetaTalkRefused, PACKAGE_INFO, readVocabulary, vocabularyFileName,
+  emptyColorAt, MetaTalkRefused, OWN_HOME, PACKAGE_INFO, readVocabulary, vocabularyFileName,
   writeVocabulary,
 } from "../../src/data/metatalk.js";
 import type { AppButton, AppLayout } from "../../src/core/types.js";
@@ -68,7 +68,7 @@ const mainKeys = full({
 const pages = {
   [FAV]: { name: "_Favorites", keys: [
     lexicon("F-OKAY", "okay", "EXTRA_LW", "okay"),
-    link("F-HOME", "Home", "_MAIN"),
+    { ...link("F-HOME", "Home", "_MAIN"), colorType: { rawValue: 5 }, picName: "m_home" },
     empty("F-E2"), empty("F-E3"),
   ] },
   [MAIN]: { name: "_MAIN", keys: mainKeys },
@@ -135,6 +135,9 @@ describe("reading a vocabulary", () => {
     expect(layout.firstColumn!.map((one) => [one.label, one.row, one.col]))
       .toEqual([["okay", 0, 0], ["Home", 1, 0]]);
     expect(layout.firstColumn![1]!.act).toEqual({ kind: "goto", page: MAIN });
+    // The start key in its blue, under the house the talker draws itself.
+    expect(layout.firstColumn![1]!.keyColor).toBe("#5ba2d3");
+    expect(layout.firstColumn![1]!.symbol).toBe(OWN_HOME);
   });
 
   it("reads each kind of key as the button it is", async () => {

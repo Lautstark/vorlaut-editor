@@ -23,7 +23,7 @@
   import { t } from "./live.svelte.js";
   import { useEditorHole } from "./holes.js";
   import { closeDrawer, columnOpen, drawerOpen, openDrawer, showColumn } from "./sidebar.svelte.js";
-  import { HOME_TONES } from "./homekey.js";
+  import { HOME_TONES, METATALK_HOME_TONES } from "./homekey.js";
   import { takeBoardFile, useBoardFile } from "./settings.svelte.js";
   import Sidebar from "./Sidebar.svelte";
   import Scrim from "@lautstark/design/svelte/Scrim";
@@ -149,6 +149,9 @@
 <svg class="filters" aria-hidden="true" focusable="false">
   <filter id="homeTone" color-interpolation-filters="sRGB">
     <feColorMatrix type="matrix" values={HOME_TONES.matrix.join(" ")} />
+  </filter>
+  <filter id="metatalkHomeTone" color-interpolation-filters="sRGB">
+    <feColorMatrix type="matrix" values={METATALK_HOME_TONES.matrix.join(" ")} />
   </filter>
 </svg>
 

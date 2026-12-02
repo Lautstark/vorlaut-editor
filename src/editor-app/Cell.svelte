@@ -13,7 +13,7 @@
   import Negate from "../shell/pieces/Negate.svelte";
   import Picture from "../shell/pieces/Picture.svelte";
   import { appends } from "../data/app_package.js";
-  import { emptyColorAt } from "../data/metatalk.js";
+  import { emptyColorAt, OWN_HOME } from "../data/metatalk.js";
   import type { AppPage } from "../core/types.js";
   import { moveButton, moveShared, pageById } from "./pages.js";
   import { actBadge, actKey, classColor } from "./marks.js";
@@ -89,6 +89,10 @@
    * copy of this line: it is the tablet's colour, not a theme token. */
   const chrome = $derived(!!held && held.act.kind === "home"
     && held.act.alsoAppend !== true && !fill && !edge);
+  /* MetaTalk's own start key, which the talker draws as a white house on its
+     blue. The blue is the key's colour like any other; what is the talker's
+     is the house, so only the picture is mapped. */
+  const ownHome = $derived(held?.symbol === OWN_HOME);
 
   /** What the tablet would say, where there is anything. The four bar controls
    *  speak nothing when pressed, and nor does a navigation button - unless it
@@ -202,6 +206,7 @@
   class:cell--words={!!held && !held.symbol}
   class:cell--tohome={held?.act.kind === "home"}
   class:cell--home={chrome}
+  class:cell--ownhome={ownHome}
   class:dragover={hovering(row, col)}
   style={style || undefined}
   title={held ? undefined : t("ui.app_button_add")}
