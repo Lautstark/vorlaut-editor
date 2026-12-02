@@ -100,8 +100,17 @@ function gridOf(format: string): GridSize {
 /** What pressing a key does: MetaTalk's actionType. */
 const ACTION = { empty: 0, speak: 1, go: 3, speakAndGo: 4 } as const;
 
-/** colorType 10 is MetaTalk's link colour, which is what it gives a new link. */
+/** colorType 10: read as the link cyan, and never written.
+ *
+ *  It was taken for MetaTalk's link colour and given to every new link. MetaTalk
+ *  Pro SE draws it as a plain white key: a link on one of Bente's pages
+ *  carries 10 and no colour of its own, and is white on the talker
+ *  (2026-12-03). MetaTalk's own Silben.4x7 never uses 10 for a link - its links
+ *  are colorType 3, or colorType 0 with the cyan spelled out as "D9FFFFFF". So a
+ *  link's cyan is written that second way, and a key read with 10 leaves with
+ *  it too (keyFor()), whether or not anybody touched its colour. */
 const LINK_COLOR = 10;
+const LINK_CYAN = "#d9ffff";
 
 /** The colours MetaTalk names by colorType rather than writing out, as they
  *  look on the talker. Not in any file: measured off screenshots of Bente's
@@ -110,7 +119,7 @@ const LINK_COLOR = 10;
  *  colorType reads as plain and keeps its colorType, because an untouched
  *  colour is never written (keyFor()). */
 const COLOR_TYPES: Readonly<Record<number, string>> = {
-  [LINK_COLOR]: "#d9ffff", 3: "#e0fefe", 4: "#deeafe", 5: "#5ba2d3",
+  [LINK_COLOR]: LINK_CYAN, 3: "#e0fefe", 4: "#deeafe", 5: "#5ba2d3",
 };
 
 /** The start key's picture: MetaTalk's own house, which the talker draws and
@@ -123,7 +132,7 @@ export const OWN_HOME = "metacom:m_home";
  *  ones a MetaTalk vocabulary uses, again measured off the talker. Link is
  *  first because it is the one MetaTalk itself hands out. */
 export const KEY_COLORS = [
-  { key: "link", hex: COLOR_TYPES[LINK_COLOR]! },
+  { key: "link", hex: LINK_CYAN },
   { key: "blue", hex: "#d9e9fd" },
   { key: "yellow", hex: "#fdfdc5" },
   { key: "pink", hex: "#fdd5e1" },
@@ -140,12 +149,22 @@ export function keyColorOf(key: MetaTalkRecord): string {
 }
 
 /** A colour written onto a key: by its colorType where MetaTalk has one for
- *  it, so a link stays MetaTalk's link, and spelled out otherwise. */
+ *  it, and spelled out otherwise - the link cyan always, see LINK_COLOR. */
 function writeColor(key: MetaTalkRecord, color: string): void {
-  const type = Object.entries(COLOR_TYPES).find(([, hex]) => hex === color)?.[0];
+  const type = Object.entries(COLOR_TYPES)
+    .find(([type, hex]) => hex === color && Number(type) !== LINK_COLOR)?.[0];
   delete key.customColorString;
   key.colorType = { rawValue: type ? Number(type) : 0 };
   if (color && !type) key.customColorString = `${color.slice(1).toUpperCase()}FF`;
+}
+
+/** A key read with colorType 10, as the talker draws what the editor shows:
+ *  cyan, spelled out. A colour of its own already wins over its colorType on
+ *  the talker, and stays. */
+function withoutLinkType(key: MetaTalkRecord): MetaTalkRecord {
+  if (rawValue(key.colorType) !== LINK_COLOR) return key;
+  return { ...key, colorType: { rawValue: 0 },
+           customColorString: text(key.customColorString) || `${LINK_CYAN.slice(1).toUpperCase()}FF` };
 }
 
 /** The colour of an empty cell of a page read from MetaTalk, or "". An empty
@@ -304,15 +323,23 @@ export type PictureBytes = (reference: string) => Promise<Bytes | null>;
 
 /** The members of the .mt40, and how many pictures could not go in with it -
  *  a reference this browser cannot resolve, or a picture that is not a PNG,
- *  which is the only kind MetaTalk takes. Making one a PNG is the caller's
- *  `PictureBytes`, which has a browser to draw with; see exportVocabulary(). */
+ *  which is the only kind MetaTalk takes. Making one a PNG of KEY_PICTURE's
+ *  size is the caller's `PictureBytes`, which has a browser to draw with; see
+ *  exportVocabulary(). */
 export interface WrittenVocabulary {
   members: ZipMember[];
   missing: number;
 }
 
+/** The size of a key's own picture. MetaTalk draws one at its pixel size
+ *  rather than fitted to the key, so an uploaded photo at full resolution
+ *  spilled over the whole page on Bente's talker (2026-12-03). Every one of
+ *  the 157 pictures in MetaTalk's own Silben.4x7 is this size. Drawing one to
+ *  it needs a canvas, which is the caller's - see exportVocabulary(). */
+export const KEY_PICTURE = { width: 133, height: 111 } as const;
+
 const PNG = [0x89, 0x50, 0x4e, 0x47];
-export const isPng = (bytes: Bytes): boolean => PNG.every((byte, at) => bytes[at] === byte);
+const isPng = (bytes: Bytes): boolean => PNG.every((byte, at) => bytes[at] === byte);
 
 /** A key nobody has written before, in the shape MetaTalk gives a key with
  *  text of its own. Its fields are set by keyFor(). */
@@ -381,7 +408,7 @@ function writeAct(key: MetaTalkRecord, act: Act, at: Writing, isNew: boolean): v
     key.actionType = { rawValue: speak ? ACTION.speakAndGo : ACTION.go };
     key.target = at.names.get(page) ?? NONE;
     // Only where the button has no colour of its own; keyFor() writes that.
-    if (isNew) key.colorType = { rawValue: LINK_COLOR };
+    if (isNew) writeColor(key, LINK_CYAN);
   };
   switch (act.kind) {
     case "goto": go(act.page, act.alsoAppend === true); break;
@@ -448,7 +475,7 @@ async function keyFor(button: AppButton, at: Writing, dir: string,
     writeAct(key, button.act, at, !read);
   }
   // A new key with no colour keeps what writeAct() gave it, which for a link
-  // is MetaTalk's link colour.
+  // is the link cyan.
   if (was ? (was.keyColor ?? "") !== (button.keyColor ?? "") : button.keyColor) {
     writeColor(key, button.keyColor ?? "");
   }
@@ -482,7 +509,7 @@ async function keyArray(buttons: readonly AppButton[], source: MetaTalkPage | un
   const keys: (MetaTalkRecord | undefined)[] = new Array(size).fill(undefined);
   for (const { index: place, key } of source?.rest ?? []) keys[place] = key;
   for (const [place, button] of placed) keys[place] = await keyFor(button, at, dir, media);
-  return Array.from(keys, (key) => key ?? emptyKey());
+  return Array.from(keys, (key) => (key ? withoutLinkType(key) : emptyKey()));
 }
 
 /** MetaTalk links by name, so every page needs one and no two may share it. */

@@ -209,7 +209,7 @@ const PINNED_PACKAGES = [
   "svelte",
   /* The sixth: libheif for the browser, pinned exactly. An iPhone's photo is a
    * HEIC and only Safari draws one, so shell/pieces/Pick.svelte makes it a JPEG
-   * before it is kept, and the MetaTalk export (backend/local.ts, asPng) makes
+   * before it is kept, and the MetaTalk export (backend/local.ts, keyPicture) makes
    * a PNG of one kept from before that. Imported dynamically and only once a
    * file has turned out unreadable, so its 3 MB are a chunk of their own and
    * never part of the page. bildhaft carries the same one, for the same reason. */
