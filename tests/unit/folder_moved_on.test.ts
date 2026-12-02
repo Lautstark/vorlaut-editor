@@ -9,7 +9,7 @@
  *   * pushKind hands it the stamps its listing saw, and hands back what it
  *     refused;
  *   * a layout write whose mirror was refused answers as a conflict, from the
- *     folder, so the save says "Nicht gespeichert" instead of "gespeichert" -
+ *     folder, so the save says ui.conflict_elsewhere instead of ui.saved -
  *     and the browser's copy keeps the edit, which "Meinen Stand behalten"
  *     writes out again.
  */

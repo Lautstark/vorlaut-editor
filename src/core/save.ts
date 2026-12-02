@@ -209,8 +209,7 @@ export function save() {
  * On 2026-12-02 one did not come back for minutes: the folder write under it
  * had opened its swap file and the page stopped running before it closed it
  * (data/folder.ts). Every save after it queues on saveChain, so the line said
- * "noch nicht gespeichert" - true, and indistinguishable from the second after
- * a keystroke. Now it says that the write is stuck, until the write settles. */
+ * ui.unsaved - true, and indistinguishable from the second after a keystroke. Now it says that the write is stuck, until the write settles. */
 async function doSave() {
   clearTimeout(saveTimer);
   const stuck = setTimeout(() => { slow = true; status(t("ui.save_slow")); }, SLOW_SAVE);

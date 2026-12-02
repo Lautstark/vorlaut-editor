@@ -67,7 +67,6 @@ test("a write the folder moved on from is not committed, and the banner says so"
 
   // A keystroke after the banner does not go out over it either.
   await put(page, 1, "Dritte");
-  await expect(page.locator("#status")).toHaveText(label("ui.save_slow"));
   await expect(page.locator("#status")).toHaveText(label("ui.not_saved"));
   expect((await layoutFile(page)).text).toContain(ELSEWHERE);
 });

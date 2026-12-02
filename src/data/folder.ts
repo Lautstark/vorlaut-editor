@@ -70,7 +70,7 @@ const canWrite = () => isStore() && !isStale();
    written at 23:50. A household's photo assignments went with it. `over` has
    sicherung read each file again just before the commit and refuse one that no
    longer holds the stamp listed here. The ids refused come back, so the save
-   can say "Nicht gespeichert" instead of having written over somebody. */
+   can say so (ui.conflict_elsewhere) instead of having written over somebody. */
 export async function pushKind(
   kind: Kind,
   records: { id: string; updatedAt: number }[],
