@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { deflateSync } from "node:zlib";
 import { zipBytes } from "../src/data/zip.js";
 import { PACKAGE_INFO } from "../src/data/metatalk.js";
-import { openCollectionSettings, openPanel } from "./sheets.js";
+import { openCollectionSettings, openPanel, openSettings } from "./sheets.js";
 
 /* A cell's picture belongs to the page on screen, from the moment it is.
  *
@@ -177,4 +177,104 @@ test("a page's pictures are its own from the first frame, not the last page's",
       });
       await expect.poll(() => shown(page)).toEqual(want);
     }
+  });
+
+/* A folder whose every call costs something, and a page somebody has not
+ * opened yet.
+ *
+ * A METACOM picture is two calls into the folder the first time it is shown,
+ * and the provider keeps it after that - so what a page costs the first time
+ * depends on what a call costs, and a real folder in a real browser answered
+ * a page in one to five seconds where the stand-in folder above answers in a
+ * hundred milliseconds. The editor reads the pictures of the pages the one on
+ * screen leads to while nobody is waiting (backend/local.ts, readAhead), and
+ * this is the measurement that says it does: once the reading has settled, the
+ * press that follows a key's link makes no call into the folder at all.
+ *
+ * The folder is a real directory handle, because a handle is the way Chrome
+ * keeps a folder and the only way that has calls to count - the file list the
+ * test above uses is read once, whole, when it is chosen. Origin-private
+ * storage holds the files and stands in for the picker; every call on a
+ * handle waits its turn and then 30 ms. Without the reading ahead the press
+ * below made 46 calls - two a picture and the folder - and took 1.5 s.
+ */
+test("a page a key leads to has its pictures before anybody follows it",
+  async ({ page }) => {
+    page.on("pageerror", (error) => { throw error; });
+    await page.addInitScript(() => {
+      const held = window as unknown as { price: number; calls: number };
+      held.price = 0;
+      held.calls = 0;
+      let queue: Promise<unknown> = Promise.resolve();
+      const wait = () => {
+        held.calls += 1;
+        const mine = queue.then(() => new Promise((done) => setTimeout(done, held.price)));
+        queue = mine;
+        return mine;
+      };
+      const priced = (proto: object, key: string) => {
+        const target = proto as Record<string, (...args: unknown[]) => Promise<unknown>>;
+        const real = target[key]!;
+        target[key] = async function (this: unknown, ...args: unknown[]) {
+          await wait();
+          return real.apply(this, args);
+        };
+      };
+      priced(FileSystemDirectoryHandle.prototype, "getDirectoryHandle");
+      priced(FileSystemDirectoryHandle.prototype, "getFileHandle");
+      priced(FileSystemFileHandle.prototype, "getFile");
+      (window as unknown as { showDirectoryPicker: () => Promise<unknown> }).showDirectoryPicker =
+        async () => (await navigator.storage.getDirectory()).getDirectoryHandle("METACOM");
+    });
+    await page.goto("./");
+
+    const pictures: Record<string, string> = { "f0.png": png(5, [0, 160, 0]).toString("base64") };
+    for (let n = 0; n < KEYS; n++) {
+      pictures[`p${n}.png`] = png(10 + n, [200, 0, 0]).toString("base64");
+      pictures[`q${n}.png`] = png(60 + n, [0, 0, 200]).toString("base64");
+    }
+    await page.evaluate(async (pictures) => {
+      const root = await navigator.storage.getDirectory();
+      const inner = await (await root.getDirectoryHandle("METACOM", { create: true }))
+        .getDirectoryHandle("PNG_ohne_Rahmen", { create: true });
+      for (const [name, data] of Object.entries(pictures)) {
+        const out = await (await inner.getFileHandle(name, { create: true })).createWritable();
+        await out.write(Uint8Array.from(atob(data), (c) => c.charCodeAt(0)));
+        await out.close();
+      }
+    }, pictures);
+
+    const file = test.info().outputPath("Pictures.4x7.mt40");
+    writeFileSync(file, await vocabulary());
+    await page.locator("#boardFile").setInputFiles(file);
+    await expect(page.locator("#appGrid .cell")).toHaveCount(28);
+
+    // Connected the way Chrome connects one: through the picker, from the gear.
+    await openSettings(page);
+    const panel = page.locator("details", { has: page.locator("input[webkitdirectory]") });
+    if ((await panel.getAttribute("open")) === null) await panel.locator("> summary").click();
+    await panel.getByRole("button", { name: /^(Set up|Einrichten)/ }).click();
+    await panel.locator("button.primary").first().click();
+    await expect(page.locator("#voices")).toContainText(`${2 * KEYS + 1}`);
+    await page.locator("#voiceClose").click();
+    await expect.poll(() => shown(page)).toEqual(expected("p"));
+
+    /* From here on a call costs 30 ms and waits for the one before it. Then
+     * nothing is pressed until the folder has gone quiet - which is the
+     * reading ahead finishing, and is the moment somebody looking at the page
+     * would reach for a key. */
+    const calls = () => page.evaluate(() => (window as unknown as { calls: number }).calls);
+    await page.evaluate(() => { (window as unknown as { price: number }).price = 30; });
+    let before = -1;
+    await expect.poll(async () => {
+      const now = await calls();
+      const settled = now === before;
+      before = now;
+      return settled;
+    }, { intervals: [500] }).toBe(true);
+
+    await page.evaluate(() => { (window as unknown as { calls: number }).calls = 0; });
+    await page.locator("#appGrid .cell").nth(27).locator(".cell__follow").click();
+    await expect.poll(() => shown(page)).toEqual(expected("q"));
+    expect(await calls()).toBe(0);
   });

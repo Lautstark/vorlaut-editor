@@ -56,6 +56,7 @@ export {
   pickSymbol,
   uploadSymbol,
   symbolInto,
+  readAhead,
 
   // Which voices can be spoken with here - a question the server answers
   // afresh on every open, because a key or a model may have arrived since.
