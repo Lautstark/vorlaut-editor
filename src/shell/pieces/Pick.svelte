@@ -266,16 +266,54 @@
         (made) => { took(made, ""); status(t("ui.upload_done")); },
         (error: unknown) => status(t("ui.upload_failed", { error: reason(error) })));
     };
-    /* No crop offered is not a failure and does not get a sentence: the picture
-       was already square, or the browser could not read a size off it, and in
-       both cases the file goes exactly as it did before this step existed.
-       loadSquare()'s own head says which is which. */
-    void loadSquare(picture, picture.name).then(
-      (loaded) => {
-        if (loaded) void beginCrop(loaded);
-        else void keep(picture, picture.name);
-      },
-      () => void keep(picture, picture.name));
+    /* A file the browser cannot open used to be stored anyway - loadSquare()
+       says null for that and for a square picture alike - and then stood on
+       the key as the sentence for a picture not stored, which was untrue:
+       it was stored, it could not be drawn. An iPhone's HEIC in Chrome is the
+       case that found it. A HEIC is made a JPEG first; anything else
+       unreadable is turned away with a sentence, and nothing is written.
+       bildhaft 21ab97f and c49e003 are the same two steps.
+
+       No crop offered for a readable picture is still not a failure and gets
+       no sentence: it was already square, and goes exactly as it did before
+       this step existed. */
+    void (async () => {
+      let readable: File | null = picture;
+      if (!(await drawable(picture))) {
+        status(t("ui.own_picture_converting"));
+        readable = await fromHeic(picture);
+        if (!readable) { status(t("ui.own_picture_unreadable")); return; }
+        status("");
+      }
+      const loaded = await loadSquare(readable, readable.name).catch(() => null);
+      if (loaded) void beginCrop(loaded);
+      else void keep(readable, readable.name);
+    })();
+  }
+
+  /** Whether this browser can draw the file at all. */
+  async function drawable(file: Blob): Promise<boolean> {
+    const url = URL.createObjectURL(file);
+    const probe = new Image();
+    probe.src = url;
+    try { await probe.decode(); return probe.naturalWidth > 0; } catch { return false; } finally { URL.revokeObjectURL(url); }
+  }
+
+  /** A HEIC as a JPEG, or null for anything else.
+   *
+   * An iPhone takes its photos as HEIC, and only Safari can draw one. The
+   * converter is libheif built for the browser, about 3 MB, so it is fetched
+   * only here - once a file has already turned out unreadable - and never with
+   * the page. */
+  async function fromHeic(file: File): Promise<File | null> {
+    try {
+      const { isHeic, heicTo } = await import("heic-to");
+      if (!(await isHeic(file))) return null;
+      const jpeg = await heicTo({ blob: file, type: "image/jpeg", quality: 0.92 });
+      return new File([jpeg], file.name.replace(/\.[^.]*$/, "") + ".jpg", { type: "image/jpeg" });
+    } catch {
+      return null;
+    }
   }
 
   function endCrop(): void {
