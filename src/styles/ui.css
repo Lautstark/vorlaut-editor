@@ -1513,6 +1513,10 @@ a.factlinks__line:hover { text-decoration: underline; }
   background: transparent; border-style: dashed; color: var(--text-faint);
 }
 .cell--empty::after { content: "+"; font-size: 20px; }
+/* An empty MetaTalk key in a colour of its own - AppButton.keyColor. It is
+   still a place something can go, so it keeps the dashed edge, and its "+" is
+   dark for the same reason a label on a fill is. */
+.cell--empty[style*="--cell-color"] { background: var(--cell-color); color: rgb(28 31 36 / .55); }
 /* Which column is the Sammlung's, said on the board rather than only in the
    sheet that opens from it - and quietly, on the cells that are still empty. A
    filled one already tells the truth about itself by being on every page, and

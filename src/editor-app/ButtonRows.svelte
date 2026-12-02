@@ -98,3 +98,12 @@
 <FormRow label={t("ui.app_button_class")}>
   {#snippet children({ labelledBy })}<Dropdown field start label={s.classes.label} build={s.classes.build} id={s.classes.id} {labelledBy} />{/snippet}
 </FormRow>
+
+<!-- Only for a Sammlung read from MetaTalk, where a key's colour is the
+     author's and the talker shows it - AppButton.keyColor. Everywhere else the
+     colour is the word class above, and a second colour would argue with it. -->
+{#if s.colors}
+<FormRow label={t("ui.app_button_color")} note={t("ui.app_button_color_note")} caption>
+  {#snippet children({ labelledBy, describedBy })}<Dropdown field start label={s.colors!.label} build={s.colors!.build} id={s.colors!.id} {labelledBy} {describedBy} />{/snippet}
+</FormRow>
+{/if}
