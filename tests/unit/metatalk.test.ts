@@ -65,6 +65,14 @@ const mainKeys = full({
   7: { ...link("K-RED", "Schnell", "Kurz"), colorType: { rawValue: 0 }, customColorString: "E83020FF" },
 });
 
+/** A key as the export writes it back untouched: colorType 10 leaves as the
+ *  link cyan spelled out, because MetaTalk Pro SE draws 10 as a white key. */
+const asWritten = <T extends { colorType?: { rawValue: number }; customColorString?: string }>(key: T) =>
+  key.colorType?.rawValue === 10
+    ? { ...key, colorType: { rawValue: 0 }, customColorString: key.customColorString ?? "D9FFFFFF" }
+    : key;
+const mainOut = mainKeys.map(asWritten);
+
 const pages = {
   [FAV]: { name: "_Favorites", keys: [
     lexicon("F-OKAY", "okay", "EXTRA_LW", "okay"),
@@ -195,8 +203,9 @@ describe("writing it back", () => {
     for (const [name, bytes] of original) {
       const back = members.get(name)!;
       if (name.endsWith(".json")) {
-        expect(JSON.parse(new TextDecoder().decode(back)), name)
-          .toEqual(JSON.parse(new TextDecoder().decode(bytes)));
+        const read = JSON.parse(new TextDecoder().decode(bytes));
+        if (read.keyArray) read.keyArray = read.keyArray.map(asWritten);
+        expect(JSON.parse(new TextDecoder().decode(back)), name).toEqual(read);
       } else {
         expect([...back], name).toEqual([...bytes]);
       }
@@ -217,7 +226,7 @@ describe("writing it back", () => {
       id: "K-BANANE", hasCustomText: true, displayText: "Bananen", customDisplayText: "Bananen",
       customSpeechText: "Bananen", wordType: "NONE", term: "", picName: "banane",
     });
-    expect(keys.slice(1)).toEqual(mainKeys.slice(1));
+    expect(keys.slice(1)).toEqual(mainOut.slice(1));
   });
 
   it("edits a key with its own text in place, keeping what the edit left alone", async () => {
@@ -227,7 +236,7 @@ describe("writing it back", () => {
     essen.label = "Mittag";
     const [, , key] = (await written(layout, pictureBytes)).page(MAIN);
     expect(key).toEqual({
-      ...mainKeys[2], wordType: "FUNC", displayText: "Mittag", customDisplayText: "Mittag",
+      ...mainOut[2], wordType: "FUNC", displayText: "Mittag", customDisplayText: "Mittag",
       customSpeechText: "", customWordAndSpeechForms: [["Mittag"]],
     });
   });
@@ -259,11 +268,11 @@ describe("writing it back", () => {
     const { layout, pictureBytes } = await read();
     layout.pages[1]!.name = "Mittagessen";
     const { page, json } = await written(layout, pictureBytes);
-    expect(page(MAIN)[2]).toEqual({ ...mainKeys[2], target: "Mittagessen" });
+    expect(page(MAIN)[2]).toEqual({ ...mainOut[2], target: "Mittagessen" });
     expect(json(`Package/Vocab_${VOCAB}/Vocab.json`).pageInfoArray[2].name).toBe("Mittagessen");
   });
 
-  it("writes a new button as a key of its own, in the link colour when it leads", async () => {
+  it("writes a new button as a key of its own, in the link cyan when it leads", async () => {
     const { layout, pictureBytes } = await read();
     layout.pages[0]!.buttons.push({
       id: "new-button", row: 0, col: 6, label: "Obst", vocalization: "",
@@ -272,7 +281,8 @@ describe("writing it back", () => {
     const key = (await written(layout, pictureBytes)).page(MAIN)[5];
     expect(key).toMatchObject({
       id: "NEW-BUTTON", hasCustomText: true, displayText: "Obst", picName: "obst",
-      actionType: { rawValue: 3 }, target: "Essen", colorType: { rawValue: 10 },
+      actionType: { rawValue: 3 }, target: "Essen",
+      colorType: { rawValue: 0 }, customColorString: "D9FFFFFF",
     });
   });
 
@@ -284,13 +294,31 @@ describe("writing it back", () => {
     const keys = (await written(layout, pictureBytes)).page(MAIN);
     // Spelled out where MetaTalk has no colorType for it...
     expect(keys[0]).toMatchObject({ colorType: { rawValue: 0 }, customColorString: "FDFDC5FF" });
-    // ...and by colorType where it has, so a link's cyan stays MetaTalk's own.
-    expect(keys[1].colorType).toEqual({ rawValue: 10 });
-    expect(keys[1].customColorString).toBeUndefined();
+    // ...and the link cyan spelled out too, never as colorType 10...
+    expect(keys[1]).toMatchObject({ colorType: { rawValue: 0 }, customColorString: "D9FFFFFF" });
+    // ...and a colour taken off is no colour at all.
     expect(keys[2].colorType).toEqual({ rawValue: 0 });
+    expect(keys[2].customColorString).toBeUndefined();
     // The lexicon key is still one: a colour is not an edit of its word.
     expect(keys[0].termWithForm).toBe("N::BANANE##BASE");
-    expect(keys.slice(3)).toEqual(mainKeys.slice(3));
+    expect(keys.slice(3)).toEqual(mainOut.slice(3));
+  });
+
+  it("writes no colorType 10, and leaves the start key's 5 alone", async () => {
+    const { layout, pictureBytes } = await read();
+    const { page } = await written(layout, pictureBytes);
+    const all = [FAV, MAIN, FOOD, SHORT].flatMap((id) => page(id));
+    expect(all.filter((key: { colorType?: { rawValue: number } }) => key.colorType?.rawValue === 10))
+      .toEqual([]);
+    // The untouched links leave cyan, as the editor shows them.
+    expect(page(MAIN)[2]).toMatchObject({ colorType: { rawValue: 0 }, customColorString: "D9FFFFFF" });
+    expect(page(MAIN)[6]).toMatchObject({ colorType: { rawValue: 0 }, customColorString: "D9FFFFFF" });
+    // A key with a colour of its own keeps it.
+    expect(page(MAIN)[7]).toMatchObject({ colorType: { rawValue: 0 }, customColorString: "E83020FF" });
+    expect(page(FAV)[1]).toMatchObject({ colorType: { rawValue: 5 } });
+    expect(page(FAV)[1].customColorString).toBeUndefined();
+    // And the editor still reads a 10 as the cyan.
+    expect(buttonOn(layout, MAIN, "Essen").keyColor).toBe("#d9ffff");
   });
 
   it("gives a new key the colour its button wears", async () => {

@@ -1246,41 +1246,57 @@ async function readVocabularyFile(bytes: Uint8Array<ArrayBuffer>): Promise<ReadF
 }
 
 /**
- * A picture as a PNG, for MetaTalk, which takes no other kind - or null.
+ * A picture as MetaTalk draws a key's own: a PNG of KEY_PICTURE's size - or null.
  *
- * A PNG goes as it is: the pictures a vocabulary brought with it come back
- * byte for byte. Anything else was counted missing and left out until
- * 2026-12-03, and that was every photo somebody had chosen - a phone takes
- * JPEGs, and an iPhone's HEIC has been made a JPEG when it is chosen since
- * shell/pieces/Pick.svelte learnt to. So a picture this browser can draw is
- * drawn and written as a PNG, through bakeImage(), the app package's own:
- * fitted into 512 pixels, because a photo is several thousand across and as
- * a PNG would be megabytes per key, for a picture MetaTalk shows the size of
- * a thumb.
+ * MetaTalk takes PNG only, and anything else was counted missing until
+ * 2026-12-03: every photo somebody had chosen, because a phone takes JPEGs and
+ * an iPhone's HEIC has been made a JPEG when it is chosen since
+ * shell/pieces/Pick.svelte learnt to. Then the PNG went at the size it was
+ * uploaded, and MetaTalk draws a picture at its pixel size, so a photo covered
+ * the talker's whole page.
  *
- * A HEIC kept from before that is the one this browser cannot draw outside
- * Safari. It goes through the same converter the picker uses, fetched only
- * when one turns up. What neither can read - a damaged file - stays missing,
- * and the status line counts it.
+ * So every picture is drawn again, a PNG too: fitted into 133x111 with its
+ * proportions kept, centred, on white, because a transparent margin would show
+ * the key's colour around a photo that has none of its own. A picture smaller
+ * than that is enlarged to fill it, as MetaTalk's own are drawn to fill it.
+ *
+ * A HEIC kept from before the picker converted them is the one this browser
+ * cannot draw outside Safari. It goes through the same converter the picker
+ * uses, fetched only when one turns up. What neither can read - a damaged file
+ * - stays missing, and the status line counts it.
  */
-async function asPng(bytes: Uint8Array<ArrayBuffer>): Promise<Uint8Array<ArrayBuffer> | null> {
-  if (metatalk.isPng(bytes)) return bytes;
-  const drawn = await drawnAsPng(new Blob([bytes]));
+async function keyPicture(bytes: Uint8Array<ArrayBuffer>): Promise<Uint8Array<ArrayBuffer> | null> {
+  const drawn = await drawnForKey(new Blob([bytes]));
   if (drawn) return drawn;
   try {
     const { isHeic, heicTo } = await import("heic-to");
     const blob = new Blob([bytes]);
     if (!(await isHeic(blob as File))) return null;
-    return await drawnAsPng(await heicTo({ blob, type: "image/png" }));
+    return await drawnForKey(await heicTo({ blob, type: "image/png" }));
   } catch {
     return null;
   }
 }
 
-async function drawnAsPng(blob: Blob): Promise<Uint8Array<ArrayBuffer> | null> {
+async function drawnForKey(blob: Blob): Promise<Uint8Array<ArrayBuffer> | null> {
   const url = URL.createObjectURL(blob);
   try {
-    return (await bakeImage(await symbols.loadImage(url))).bytes;
+    const image = await symbols.loadImage(url);
+    const { width, height } = metatalk.KEY_PICTURE;
+    const scale = Math.min(width / image.naturalWidth, height / image.naturalHeight);
+    const [drawWidth, drawHeight] = [image.naturalWidth * scale, image.naturalHeight * scale];
+    const canvas = document.createElement("canvas");
+    canvas.width = width;
+    canvas.height = height;
+    const context = canvas.getContext("2d");
+    if (!context) return null;
+    context.fillStyle = "#ffffff";
+    context.fillRect(0, 0, width, height);
+    context.imageSmoothingEnabled = true;
+    context.imageSmoothingQuality = "high";
+    context.drawImage(image, (width - drawWidth) / 2, (height - drawHeight) / 2, drawWidth, drawHeight);
+    const png = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/png"));
+    return png ? new Uint8Array(await png.arrayBuffer()) : null;
   } catch {
     return null;
   } finally {
@@ -1305,7 +1321,7 @@ export async function exportVocabulary(name: string): Promise<{ blob: Blob; miss
   }
   const written = await metatalk.writeVocabulary(layout, name, async (reference) => {
     const bytes = await sourceBytes(reference);
-    return bytes && await asPng(bytes);
+    return bytes && await keyPicture(bytes);
   });
   return {
     blob: new Blob([await zipBytes(written.members)], { type: "application/zip" }),

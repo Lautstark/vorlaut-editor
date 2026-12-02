@@ -7,12 +7,16 @@ import { PACKAGE_INFO } from "../src/data/metatalk.js";
 import { label } from "./diy.js";
 import { pickExport } from "./sheets.js";
 
-/* A key's own picture goes to MetaTalk as a PNG, whatever it was kept as.
+/* A key's own picture goes to MetaTalk as a 133x111 PNG on white, whatever it
+ * was kept as.
  *
  * MetaTalk takes PNG and nothing else, and the export used to leave out - and
  * count as missing - every picture that was not one. That was every photo: a
  * phone takes JPEGs, and an iPhone's HEIC is made a JPEG when it is chosen
- * (shell/pieces/Pick.svelte) or, chosen before that, was kept as it came.
+ * (shell/pieces/Pick.svelte) or, chosen before that, was kept as it came. And
+ * MetaTalk draws a picture at its pixel size, so one carried at the size it was
+ * uploaded covered the talker's page; every picture in its own Silben.4x7 is
+ * 133x111.
  *
  * The vocabulary below brings four keys with pictures of their own, under the
  * names MetaTalk gives them: a PNG, a JPEG, a HEIC and a HEIC that is damaged.
@@ -57,9 +61,24 @@ function vocabulary(): Promise<Uint8Array> {
 }
 
 const isPng = (bytes: Uint8Array) => [0x89, 0x50, 0x4e, 0x47].every((byte, at) => bytes[at] === byte);
-const widthOf = (png: Uint8Array) => new DataView(png.buffer, png.byteOffset).getUint32(16);
 
-test("a JPEG and a HEIC go to MetaTalk as PNGs, and only a damaged picture is missing", async ({ page }) => {
+/** What the browser makes of a PNG: its size, whether every pixel is opaque,
+ *  and the colour at the top middle and the centre, as "r,g,b". */
+const look = (page: import("@playwright/test").Page, png: Uint8Array) =>
+  page.evaluate(async (bytes) => {
+    const image = await createImageBitmap(new Blob([new Uint8Array(bytes)]));
+    const canvas = new OffscreenCanvas(image.width, image.height);
+    const context = canvas.getContext("2d")!;
+    context.drawImage(image, 0, 0);
+    const { data } = context.getImageData(0, 0, image.width, image.height);
+    const at = (x: number, y: number) => [...data.slice((y * image.width + x) * 4, (y * image.width + x) * 4 + 3)].join(",");
+    let opaque = true;
+    for (let i = 3; i < data.length; i += 4) if (data[i] !== 255) opaque = false;
+    return { width: image.width, height: image.height, opaque,
+             top: at(image.width >> 1, 2), centre: at(image.width >> 1, image.height >> 1) };
+  }, [...png]);
+
+test("every picture goes to MetaTalk as a 133x111 PNG on white, and only a damaged one is missing", async ({ page }) => {
   await page.goto("./");
   const file = test.info().outputPath("Fotos.4x7.mt40");
   writeFileSync(file, await vocabulary());
@@ -74,15 +93,14 @@ test("a JPEG and a HEIC go to MetaTalk as PNGs, and only a damaged picture is mi
   const picture = (which: keyof typeof KEYS) => [...members].find(([name]) =>
     name.endsWith(`/KP_${KEYS[which]}.png`))?.[1];
 
-  // The PNG goes as it came, byte for byte.
-  expect(picture("png")).toEqual(fixture("wide.png"));
-  // The others drawn and written again, at their own size: wide.jpg is
-  // 24 pixels across and wide.heic 60, and neither is past the 512 a photo
-  // is fitted into.
-  for (const [which, width] of [["jpeg", 24], ["heic", 60]] as const) {
+  // All three wider than 133:111, so each fills the width and leaves a
+  // white band above and below - the PNG too, which used to go as it came.
+  for (const which of ["png", "jpeg", "heic"] as const) {
     const bytes = picture(which);
     expect(bytes && isPng(bytes), `${which} as a PNG`).toBe(true);
-    expect(widthOf(bytes!), `${which}'s width`).toBe(width);
+    const seen = await look(page, bytes!);
+    expect(seen, which).toMatchObject({ width: 133, height: 111, opaque: true, top: "255,255,255" });
+    expect(seen.centre, `${which}'s middle is the picture`).not.toBe("255,255,255");
   }
   expect(picture("broken")).toBeUndefined();
   await expect(page.locator("#status"))
