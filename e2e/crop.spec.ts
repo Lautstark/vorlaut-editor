@@ -94,6 +94,36 @@ test("a square picture is kept as it is, with nothing to answer", async ({ page 
   await expect(kept(page)).toHaveJSProperty("naturalWidth", 16);
 });
 
+/* fixtures/wide.heic is 60x40 red, written by macOS `sips` - what an iPhone
+ * hands over, and what Chromium cannot draw. It used to be stored as it came
+ * and then stood on the key as not stored at all. */
+test("a HEIC becomes a JPEG, and is cropped like any other photo", async ({ page }) => {
+  await openBoard(page);
+  await key(page, 0).click();
+  const box = keySheet(page);
+  await upload(page, box, "wide.heic");
+
+  await expect(crop(box)).toBeVisible({ timeout: 15_000 });
+  await keepCrop(box);
+  await expect(kept(page)).toHaveJSProperty("naturalWidth", 40);
+  // Red after two lossy encoders, HEVC and JPEG: about [200, 0, 0], not exact.
+  const [r, g, b] = await pixelAt(kept(page), 20, 20);
+  expect(r).toBeGreaterThan(150);
+  expect(Math.max(g, b)).toBeLessThan(80);
+});
+
+test("a file the browser cannot open is turned away, and nothing is kept",
+     async ({ page }) => {
+  await openBoard(page);
+  await key(page, 0).click();
+  const box = keySheet(page);
+  await upload(page, box, "broken.heic");
+
+  await expect(page.locator("#status")).toHaveText(label("ui.own_picture_unreadable"));
+  await expect(crop(box)).toHaveCount(0);
+  await expect(box.locator(".pick__preview img")).toHaveCount(0);
+});
+
 test("a wide picture takes the column over while its square is chosen",
      async ({ page }) => {
   /* The search, the results and what is owed for them go away for the
