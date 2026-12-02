@@ -184,6 +184,33 @@ export function opens(layout: AppLayout, pageId: string): AppPage[] {
 }
 
 /**
+ * Every other page of the Sammlung, the nearest first.
+ *
+ * Nearest is steps through opens(), breadth-first from this page: the pages
+ * its buttons open, then the pages those open, and so on. What no button
+ * leads to from here - a page reached only through the list, or nowhere at
+ * all yet - comes after them, in the Sammlung's own order. So every page is
+ * in it exactly once, apart from this one.
+ *
+ * The order the editor reads pictures ahead in (Grid.svelte): a page is the
+ * more likely next the fewer presses it is away, and the list is a press away
+ * from all of them.
+ */
+export function byDistance(layout: AppLayout, pageId: string): AppPage[] {
+  const out: AppPage[] = [];
+  const seen = new Set([pageId]);
+  for (let at = -1; at < out.length; at++) {
+    for (const next of opens(layout, at < 0 ? pageId : out[at]!.id)) {
+      if (seen.has(next.id)) continue;
+      seen.add(next.id);
+      out.push(next);
+    }
+  }
+  for (const one of layout.pages) if (!seen.has(one.id)) out.push(one);
+  return out;
+}
+
+/**
  * The way from the start page to this one: every page passed through, ending
  * on this one.
  *

@@ -343,14 +343,15 @@ export async function symbolInto(image, reference, signal?: AbortSignal) {
 /** Pictures somebody is likely to want next, read before they are asked for.
  *
  * A METACOM picture is two calls into the folder the first time it is shown -
- * the file's handle, then the file - and the provider keeps the answer, so the
+ * the file's handle, then the file - and pictureHeld() below has the answer, so the
  * second time is no call at all. What that costs depends on the folder and not
  * on this page: measured with a stand-in folder whose calls each wait their
  * turn, a page of 23 pictures took 1.1 s at 20 ms a call and 2.2 s at 40 ms,
  * and a page seen before took 50-70 ms at either. Reported off a real folder
- * as one to five seconds on every page somebody had not opened yet.
+ * as one to five seconds on every page somebody had not opened yet - and
+ * bildquelle measured its calls at around 30 ms each in the same household.
  *
- * So the editor names the pages the one on screen leads to, and this reads
+ * So the editor names every page of the board, nearest first, and this reads
  * their pictures while nobody is waiting. **One at a time**, deliberately: a
  * folder whose calls queue would put a page somebody did open behind every
  * picture this had started, and one picture is the most a real request ever
@@ -366,11 +367,8 @@ export async function readAhead(references: readonly string[], signal: AbortSign
   for (const reference of new Set(references)) {
     if (signal.aborted) return;
     if (!reference.startsWith("metacom:")) continue;
-    try {
-      await symbols.metacomImageByName(reference.slice("metacom:".length));
-    } catch {
-      // A folder that went away mid-read is the cell's to report, not this.
-    }
+    // A folder that went away mid-read is the cell's to report, not this.
+    await sourceBytes(reference).catch(() => null);
   }
 }
 
@@ -1098,12 +1096,18 @@ export async function exportDevicePackage(
 async function sourceBytes(reference: string): Promise<Uint8Array<ArrayBuffer> | null> {
   if (!reference) return null;
   if (reference.startsWith("metacom:")) {
-    const url = await symbols.metacomImageByName(reference.slice("metacom:".length));
+    const name = reference.slice("metacom:".length);
+    const folder = folderNow();
+    const known = pictureHeld(folder, name);
+    if (known) return known;
+    const url = await symbols.metacomImageByName(name);
     if (!url) return null;
     try {
       const response = await fetch(url);
       if (!response.ok) return null;
-      return new Uint8Array(await response.arrayBuffer());
+      const bytes = new Uint8Array(await response.arrayBuffer());
+      holdPicture(folder, name, bytes);
+      return bytes;
     } catch {
       // A blob: URL the provider has since revoked, or a folder whose
       // permission lapsed between the plan and this line. Counted as missing,
@@ -1113,6 +1117,58 @@ async function sourceBytes(reference: string): Promise<Uint8Array<ArrayBuffer> |
   }
   const bytes = await store.getFile("symbols", reference);
   return bytes ? new Uint8Array(bytes) : null;
+}
+
+/* METACOM pictures already read, by name, as the bytes the folder gave.
+ *
+ * The provider keeps four hundred of its own and lets the oldest go first,
+ * however recently it was shown - which is right for a picker and wrong for a
+ * board. Bente's has 119 pages and 1,496 different pictures, 14.7 MB of them:
+ * reading the whole board ahead put out the page on screen before it was
+ * half done, and a page visited twice paid the folder twice. So the board's
+ * pictures are kept here, all of them, up to KEEP_BYTES - five times that
+ * board - and past it the one shown longest ago goes first.
+ *
+ * In memory and nowhere else, for as long as the page is open: the same
+ * pixels the provider already holds as blob: URLs, held a second way. A
+ * different folder, or the same one let go of or read again, is a different
+ * `folderNow()` and starts this over, so no picture outlives the folder it
+ * was read from - the rule bildquelle keeps for its own URLs. */
+const KEEP_BYTES = 64 * 1024 * 1024;
+const held = new Map<string, Uint8Array<ArrayBuffer>>();
+let heldBytes = 0;
+let heldFor = "";
+
+/** Which folder is connected, as a string that changes when it does. */
+const folderNow = (): string =>
+  symbols.metacomReady() ? `${symbols.metacomRoot()}\n${symbols.metacomCount()}` : "";
+
+function pictureHeld(folder: string, name: string): Uint8Array<ArrayBuffer> | undefined {
+  if (folder !== heldFor) return undefined;
+  const bytes = held.get(name);
+  if (!bytes) return undefined;
+  held.delete(name);             // to the back: shown just now
+  held.set(name, bytes);
+  return bytes;
+}
+
+function holdPicture(folder: string, name: string, bytes: Uint8Array<ArrayBuffer>): void {
+  // Read from a folder that has since gone: not this folder's picture.
+  if (!folder || folder !== folderNow()) return;
+  if (folder !== heldFor) {
+    held.clear();
+    heldBytes = 0;
+    heldFor = folder;
+  }
+  const before = held.get(name);
+  if (before) heldBytes -= before.byteLength;
+  held.set(name, bytes);
+  heldBytes += bytes.byteLength;
+  for (const [oldest, gone] of held) {
+    if (heldBytes <= KEEP_BYTES) break;
+    held.delete(oldest);
+    heldBytes -= gone.byteLength;
+  }
 }
 
 /** What a file on the way in turned out to hold. */

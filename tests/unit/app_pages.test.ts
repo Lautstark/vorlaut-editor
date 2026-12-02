@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
-  addPage, allButtons, blankButton, blankPage, buttonAt, deletePage, elsewhere,
-  inboundTo, isShared, moveButton, moveShared, opens, outside, pageById,
+  addPage, allButtons, blankButton, blankPage, buttonAt, byDistance, deletePage,
+  elsewhere, inboundTo, isShared, moveButton, moveShared, opens, outside, pageById,
   reachable, resize, route, shareFirstColumn, shared, sharedAt, sharedColumn,
   spreadFirstColumn, unreachable,
 } from "../../src/editor-app/pages.js";
@@ -178,6 +178,32 @@ describe("what the strip walks", () => {
     // path of one: the strip has nothing to stand on.
     expect(route(layout, "nowhere")).toEqual([]);
   });
+});
+
+/* The order pictures are read ahead in: nearest first, and everything. */
+describe("every other page, the nearest first", () => {
+  it("goes breadth-first through what buttons open, then the rest in order",
+     () => {
+       const layout = twoPages();
+       const home = layout.pages[0]!;
+       const food = layout.pages[1]!;
+       const fruit = addPage(layout, "Obst");
+       const loose = addPage(layout, "Lose");
+       const drinks = addPage(layout, "Trinken");
+       food.buttons.push(button({ id: "to-fruit", row: 1, col: 0,
+                                  act: { kind: "goto", page: fruit.id } }));
+       home.buttons.push(button({ id: "to-drinks", row: 2, col: 0,
+                                  act: { kind: "goto", page: drinks.id } }));
+       // Obst is two steps away and Trinken one, so Trinken comes first
+       // although Obst was made first; Lose is reached from nowhere and
+       // still comes, last.
+       expect(byDistance(layout, home.id).map((one) => one.name))
+         .toEqual(["Essen", "Trinken", "Obst", "Lose"]);
+       // From a page nothing leads out of, the rest in the Sammlung's order -
+       // and never the page itself.
+       expect(byDistance(layout, loose.id).map((one) => one.name))
+         .toEqual(["Start", "Essen", "Obst", "Trinken"]);
+     });
 });
 
 describe("deleting a page others point at", () => {

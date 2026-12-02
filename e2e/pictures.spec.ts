@@ -26,7 +26,7 @@ import { openCollectionSettings, openPanel, openSettings } from "./sheets.js";
  */
 
 const VOCAB = "AAAAAAAA-0000-4000-8000-000000000002";
-const PAGES = { shared: "SHARED00", first: "FIRST000", second: "SECOND00" };
+const PAGES = { shared: "SHARED00", first: "FIRST000", second: "SECOND00", third: "THIRD000" };
 /** Twenty-three picture keys and one link, on each of the two pages. */
 const KEYS = 23;
 
@@ -53,6 +53,8 @@ function vocabulary(): Promise<Uint8Array> {
     [PAGES.shared]: { name: "_Favorites", keys: [lexicon("F0", "f0")] },
     [PAGES.first]: { name: "_MAIN", keys: page("p", link("TO-SECOND", "Second", "Second")) },
     [PAGES.second]: { name: "Second", keys: page("q", link("TO-FIRST", "First", "_MAIN")) },
+    // No key leads here: the page list is the only way in.
+    [PAGES.third]: { name: "Third", keys: page("r", link("BACK", "First", "_MAIN")) },
   };
   return zipBytes([
     { name: PACKAGE_INFO, data: encode({ packageVersion: "4.0", packageType: "vocab",
@@ -107,6 +109,7 @@ function folder(at: string): string {
   for (let n = 0; n < KEYS; n++) {
     writeFileSync(join(inner, `p${n}.png`), png(10 + n, [200, 0, 0]));
     writeFileSync(join(inner, `q${n}.png`), png(60 + n, [0, 0, 200]));
+    writeFileSync(join(inner, `r${n}.png`), png(110 + n, [200, 200, 0]));
   }
   return root;
 }
@@ -118,8 +121,8 @@ const shown = (page: Page) => page.locator("#appGrid .cell").evaluateAll((cells)
 
 /** What each cell should show on one page: the shared column, then the six
  *  seats of each row, with the link in the last one and no picture on it. */
-function expected(prefix: "p" | "q"): number[] {
-  const base = prefix === "p" ? 10 : 60;
+function expected(prefix: "p" | "q" | "r"): number[] {
+  const base = { p: 10, q: 60, r: 110 }[prefix];
   return Array.from({ length: 28 }, (_, at) => {
     const row = Math.floor(at / 7);
     const col = at % 7;
@@ -186,19 +189,22 @@ test("a page's pictures are its own from the first frame, not the last page's",
  * and the provider keeps it after that - so what a page costs the first time
  * depends on what a call costs, and a real folder in a real browser answered
  * a page in one to five seconds where the stand-in folder above answers in a
- * hundred milliseconds. The editor reads the pictures of the pages the one on
- * screen leads to while nobody is waiting (backend/local.ts, readAhead), and
- * this is the measurement that says it does: once the reading has settled, the
- * press that follows a key's link makes no call into the folder at all.
+ * hundred milliseconds. The editor reads the pictures of every other page,
+ * the nearest first, while nobody is waiting (backend/local.ts, readAhead),
+ * and this is the measurement that says it does: once the reading has
+ * settled, neither the press that follows a key's link nor the one that opens
+ * a page from the list makes a call into the folder at all.
  *
  * The folder is a real directory handle, because a handle is the way Chrome
  * keeps a folder and the only way that has calls to count - the file list the
  * test above uses is read once, whole, when it is chosen. Origin-private
  * storage holds the files and stands in for the picker; every call on a
- * handle waits its turn and then 30 ms. Without the reading ahead the press
- * below made 46 calls - two a picture and the folder - and took 1.5 s.
+ * handle waits its turn and then 30 ms. Without the reading ahead each press
+ * below made 46 calls - two a picture and the folder - and took 1.5 s; with
+ * it reading only the four pages a page's own keys lead to, the second still
+ * made 46.
  */
-test("a page a key leads to has its pictures before anybody follows it",
+test("a page has its pictures before anybody opens it, by a key or from the list",
   async ({ page }) => {
     page.on("pageerror", (error) => { throw error; });
     await page.addInitScript(() => {
@@ -232,6 +238,7 @@ test("a page a key leads to has its pictures before anybody follows it",
     for (let n = 0; n < KEYS; n++) {
       pictures[`p${n}.png`] = png(10 + n, [200, 0, 0]).toString("base64");
       pictures[`q${n}.png`] = png(60 + n, [0, 0, 200]).toString("base64");
+      pictures[`r${n}.png`] = png(110 + n, [200, 200, 0]).toString("base64");
     }
     await page.evaluate(async (pictures) => {
       const root = await navigator.storage.getDirectory();
@@ -255,7 +262,7 @@ test("a page a key leads to has its pictures before anybody follows it",
     if ((await panel.getAttribute("open")) === null) await panel.locator("> summary").click();
     await panel.getByRole("button", { name: /^(Set up|Einrichten)/ }).click();
     await panel.locator("button.primary").first().click();
-    await expect(page.locator("#voices")).toContainText(`${2 * KEYS + 1}`);
+    await expect(page.locator("#voices")).toContainText(`${3 * KEYS + 1}`);
     await page.locator("#voiceClose").click();
     await expect.poll(() => shown(page)).toEqual(expected("p"));
 
@@ -276,5 +283,20 @@ test("a page a key leads to has its pictures before anybody follows it",
     await page.evaluate(() => { (window as unknown as { calls: number }).calls = 0; });
     await page.locator("#appGrid .cell").nth(27).locator(".cell__follow").click();
     await expect.poll(() => shown(page)).toEqual(expected("q"));
+    expect(await calls()).toBe(0);
+
+    /* And a page no key leads to, opened from the list - which is how the
+     * report's page was reached: one of twenty a start page leads to, and so
+     * not among the few a page's own links name. Read too, because the
+     * reading ahead goes on past the pages one step away to the whole board. */
+    await expect.poll(async () => {
+      const now = await calls();
+      const settled = now === before;
+      before = now;
+      return settled;
+    }, { intervals: [500] }).toBe(true);
+    await page.evaluate(() => { (window as unknown as { calls: number }).calls = 0; });
+    await page.locator(".pagelist__item", { hasText: "Third" }).click();
+    await expect.poll(() => shown(page)).toEqual(expected("r"));
     expect(await calls()).toBe(0);
   });

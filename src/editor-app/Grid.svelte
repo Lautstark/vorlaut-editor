@@ -1,7 +1,7 @@
 <script lang="ts">
   /* The page on screen, as the grid it will be on the tablet. */
   import { page, board } from "./standing.svelte.js";
-  import { opens } from "./pages.js";
+  import { byDistance } from "./pages.js";
   import { readAhead } from "../backend/index.js";
   import { layout } from "../shell/live.svelte.js";
   import Cell from "./Cell.svelte";
@@ -19,11 +19,13 @@
       col: at % board().grid.columns,
     })));
 
-  /* The pictures of the pages this one leads to, read while nobody is waiting
-     for them - see readAhead() for what that is worth and why one at a time.
-     The first few pages, in the order their buttons sit: a start page can lead
-     to twenty, and the provider keeps four hundred pictures, so reading all of
-     them would push out the ones on screen.
+  /* The pictures of the other pages, read while nobody is waiting for them -
+     see readAhead() for what that is worth and why one at a time. Every page,
+     the nearest first (byDistance): this read only the first four this page
+     leads to, and the page in the report was neither - one of twenty a start
+     page leads to, opened from the list, and every picture on it a call into
+     the folder. Where they are kept, and why all of them fit, is pictureHeld()
+     in backend/local.ts.
 
      Held as one string, so that a redraw which leaves the list as it was - an
      edit, a word typed - does not start the reading over. A different page is
@@ -36,8 +38,7 @@
      ends in a render(), and a reading that started before it found nothing to
      read. Starting over costs a lookup a picture and no call into the folder
      for every picture already read. */
-  const AHEAD = 4;
-  const ahead = $derived(opens(board(), on.id).slice(0, AHEAD)
+  const ahead = $derived(byDistance(board(), on.id)
     .flatMap((next) => next.buttons.map((one) => one.symbol))
     .filter(Boolean).join("\n"));
   $effect(() => {
