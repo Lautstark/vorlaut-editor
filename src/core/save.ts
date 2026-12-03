@@ -223,7 +223,18 @@ async function doSave() {
 
 async function saveOnce() {
   try {
-    const result = await saveLayout(state.layout, layoutVersion);
+    // What goes out is a copy taken now, and what comes back is held against
+    // that copy. The write awaits twice before it is done - for a pull still
+    // reading, before it serialises, and for the folder mirror after - and
+    // typing goes on meanwhile into state.layout. Handed the live object, the
+    // store wrote whatever it held at serialise time, and the check below then
+    // compared the file with a layout edited since: on 2026-12-03, with a
+    // 4.65 MB Sammlung whose mirror took long enough to type into, every such
+    // save raised ui.conflict_mismatch over a file that held exactly what had
+    // been sent.
+    const sent = JSON.parse(JSON.stringify(state.layout)) as Layout;
+    const wanted = comparable(sent);
+    const result = await saveLayout(sent, layoutVersion);
     if (result.conflict) {
       // Nothing was written. Which of the two states counts is not this
       // page's decision to make. layoutVersion stays where it was, so that a
@@ -243,20 +254,27 @@ async function saveOnce() {
     // would be lost until the next render() rebuilds the fields.
     const saved = result.saved;
 
-    // Verify instead of trust: does the file really hold what is on screen?
+    // Verify instead of trust: does the file really hold what was sent?
     // If not, better to say so loudly than to lose it quietly. A write that
     // came back without a layout at all takes the same branch, and for the
-    // same reason: it has certainly not saved what is on screen.
-    if (!saved || comparable(saved) !== comparable(state.layout)) {
+    // same reason: it has certainly not saved what was sent.
+    if (!saved || comparable(saved) !== wanted) {
       conflict.text = t("ui.conflict_mismatch");
       conflict.shown = true;
       status(t("ui.saved_wrong"));
       return;
     }
 
-    unsaved = false;
     conflict.shown = false;
     conflict.fromFolder = false;
+    // An edit made while the write was out is not in the file yet. Its own
+    // save is already queued - saveSoon()'s timer or a commit()'s save() - so
+    // the flag and the line stay as they were until that one lands.
+    if (comparable(state.layout) !== wanted) {
+      status(t("ui.unsaved"));
+      return;
+    }
+    unsaved = false;
     statusRests(t("ui.saved"));
   } catch (error) {
     status(t("ui.save_failed", { error: reason(error) }));
