@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { readZip, ZipUnreadable, zipBytes, type ZipMember } from "../../src/data/zip.js";
 import {
-  emptyColorAt, libraryNames, MetaTalkRefused, OWN_HOME, PACKAGE_INFO, readVocabulary,
+  emptyColorAt, MetaTalkRefused, OWN_HOME, PACKAGE_INFO, readVocabulary,
   talkerPicName, vocabularyFileName,
   writeVocabulary,
 } from "../../src/data/metatalk.js";
@@ -408,52 +408,57 @@ describe("the zip it comes in", () => {
   });
 });
 
-describe("METACOM's FB pictures, which the talker spells fb", () => {
-  /** The folder's spelling of the two coloured variants in the fixture. */
-  const folder = new Set(["daistFB", "traurigFB", "apfel", "banane"]);
-  const known = (name: string) => folder.has(name);
+describe("METACOM names, which the talker spells in lower case", () => {
+  /** The folder's spelling of the pictures the fixture names, as
+   *  symbols.metacomLibraryName() answers: its own name, ignoring case. */
+  const folder = ["daistFB", "traurigFB", "apfel", "banane"];
+  const library = (name: string) =>
+    folder.find((one) => one.toLowerCase() === name.toLowerCase()) ?? null;
 
-  it("spells the FB token as the talker does, and leaves every other name alone", () => {
-    expect(talkerPicName("traurigFB")).toBe("traurigfb");
-    expect(talkerPicName("traurig2FB")).toBe("traurig2fb");
+  it("folds every name", () => {
+    expect(talkerPicName("Sofa")).toBe("sofa");
+    expect(talkerPicName("heizungSW")).toBe("heizungsw");
     expect(talkerPicName("kuschelnFB_dh")).toBe("kuschelnfb_dh");
+    expect(talkerPicName("STOPProt")).toBe("stopprot");
     expect(talkerPicName("tee_fb")).toBe("tee_fb");
-    expect(talkerPicName("FBI")).toBe("FBI");
-    expect(talkerPicName("Apfel_rot-02")).toBe("Apfel_rot-02");
-    expect(libraryNames("daistfb")).toEqual(["daistfb", "daistFB"]);
-    expect(libraryNames("kuschelnfb_dh")).toEqual(["kuschelnfb_dh", "kuschelnFB_dh"]);
-    expect(libraryNames("apfel")).toEqual(["apfel"]);
   });
 
-  it("reads the talker's fb as the folder's FB, and writes it back as fb", async () => {
-    const vocabulary = readVocabulary(await fixture(), known);
+  it("writes a picture picked in the editor in lower case, folders and all", async () => {
+    const { layout, pictureBytes } = await read();
+    buttonOn(layout, MAIN, "Banane").symbol = "metacom:Symbole_PNG/PNG_ohne_Rahmen/Moebel/Sofa";
+    buttonOn(layout, MAIN, "Saft").symbol = "metacom:heizungSW";
+    buttonOn(layout, MAIN, "Essen").symbol = "metacom:kuschelnFB_dh";
+    const keys = (await written(layout, pictureBytes)).page(MAIN);
+    expect(keys[0].picName).toBe("sofa");
+    expect(keys[1].picName).toBe("heizungsw");
+    expect(keys[2].picName).toBe("kuschelnfb_dh");
+  });
+
+  it("reads the talker's name as the folder spells it, and writes it back as the talker does", async () => {
+    const vocabulary = readVocabulary(await fixture(), library);
     const layout = JSON.parse(JSON.stringify(vocabulary.layout)) as AppLayout;
     expect(buttonOn(layout, FOOD, "da").symbol).toBe("metacom:daistFB");
     const { page } = await written(layout, async () => null);
-    expect(page(FOOD)[10].picName).toBe("daistfb");
-    // The record is otherwise the one that was read.
+    // FB -> fb -> FB -> fb: the record comes back as it was read.
     expect(page(FOOD)[10]).toEqual(pages[FOOD].keys[10]);
   });
 
-  it("keeps the talker's name where the folder has neither spelling, or no folder is there", async () => {
+  it("keeps the talker's name where the folder has none like it, or no folder is there", async () => {
     const { layout } = await read();
     expect(buttonOn(layout, FOOD, "da").symbol).toBe("metacom:daistfb");
-    const none = readVocabulary(await fixture(), () => false);
+    const none = readVocabulary(await fixture(), () => null);
     expect(buttonOn(none.layout, FOOD, "da").symbol).toBe("metacom:daistfb");
   });
 
-  it("writes an FB picture picked in the editor as fb, folders and all", async () => {
+  it("keeps an untouched key's picName as it was read: MetaTalk's M_empty stays", async () => {
     const { layout, pictureBytes } = await read();
-    buttonOn(layout, MAIN, "Banane").symbol = "metacom:Symbole_PNG/PNG_ohne_Rahmen/Gefuehle/traurig2FB";
-    buttonOn(layout, MAIN, "Saft").symbol = "metacom:kuschelnFB_dh";
-    const keys = (await written(layout, pictureBytes)).page(MAIN);
-    expect(keys[0].picName).toBe("traurig2fb");
-    expect(keys[1].picName).toBe("kuschelnfb_dh");
+    // K-ICON was read with picName "M_empty" and a picture of its own.
+    expect(buttonOn(layout, MAIN, "Bild").symbol).toBe("KP_K-ICON.png");
+    expect((await written(layout, pictureBytes)).page(MAIN)[4].picName).toBe("M_empty");
   });
 
-  it("writes an untouched key whose record says FB as fb", async () => {
+  it("writes an untouched key whose record an earlier export left in FB as fb", async () => {
     const { layout, pictureBytes } = await read();
-    // Unchanged: the symbol is the record's own name, in the folder's spelling.
     expect(buttonOn(layout, FOOD, "traurig").symbol).toBe("metacom:traurigFB");
     const key = (await written(layout, pictureBytes)).page(FOOD)[11];
     expect(key).toEqual({ ...pages[FOOD].keys[11], picName: "traurigfb" });

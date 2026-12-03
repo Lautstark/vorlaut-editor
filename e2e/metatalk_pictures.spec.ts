@@ -107,10 +107,11 @@ test("every picture goes to MetaTalk as a 133x111 PNG on white, and only a damag
     .toHaveText(label("ui.metatalk_exported_missing", { name: "Fotos.4x7", n: 1 }));
 });
 
-/* METACOM's coloured variants end in "FB" in the folder - daistFB.png - and
- * the talker names them "daistfb". A vocabulary read from the talker has to
- * draw the folder's picture here, and go back to the talker as "daistfb". */
-test("a talker's fb picture is drawn from the folder's FB file, and goes back as fb", async ({ page }) => {
+/* The talker names every METACOM picture in lower case - "daistfb" for the
+ * folder's daistFB.png, "heizungsw" for heizungSW.png. A vocabulary read from
+ * the talker has to draw the folder's pictures here, and go back to the talker
+ * in lower case. */
+test("a talker's lower-case names are drawn from the folder's files, and go back in lower case", async ({ page }) => {
   page.on("pageerror", (error) => { throw error; });
   await page.goto("./");
   const dir = `Package/Vocab_${VOCAB}/`;
@@ -124,23 +125,27 @@ test("a talker's fb picture is drawn from the folder's FB file, and goes back as
       { pageType: "page", id: PAGES.main, lang: "de", name: "_MAIN", template: "keyGrid", version: "4.0" },
     ] }) },
     { name: `${dir}Page_${PAGES.shared}/Page.json`, data: encode({ keyArray: [] }) },
-    { name: `${dir}Page_${PAGES.main}/Page.json`, data: encode({ keyArray: [{
-      ...own("KEY-DAIST"), hasCustomImage: false, picName: "daistfb" }] }) },
+    { name: `${dir}Page_${PAGES.main}/Page.json`, data: encode({ keyArray: [
+      { ...own("KEY-DAIST"), hasCustomImage: false, picName: "daistfb" },
+      { ...own("KEY-HEIZUNG"), hasCustomImage: false, picName: "heizungsw" },
+    ] }) },
   ]));
   await page.locator("#boardFile").setInputFiles(file);
   await expect(page.locator("#appGrid .cell")).toHaveCount(28);
 
   const root = join(test.info().outputPath("folder"), "METACOM");
   mkdirSync(join(root, "PNG_ohne_Rahmen"), { recursive: true });
-  copyFileSync(join(HERE, "fixtures", "wide.png"), join(root, "PNG_ohne_Rahmen", "daistFB.png"));
+  for (const name of ["daistFB", "heizungSW"]) {
+    copyFileSync(join(HERE, "fixtures", "wide.png"), join(root, "PNG_ohne_Rahmen", `${name}.png`));
+  }
   await openCollectionSettings(page);
   await openPanel(page, "#symbolPanel");
   await page.locator("input[webkitdirectory]").setInputFiles(test.info().outputPath("folder"));
   await page.locator("#collectionSheetClose").click();
   await expect(page.locator("#collectionSheet")).toBeHidden();
   // wide.png is 24 pixels across: the folder's picture, not a placeholder.
-  await expect.poll(() => page.locator("#appGrid .cell img.cell__pic").first()
-    .evaluate((img) => (img as HTMLImageElement).naturalWidth)).toBe(24);
+  await expect.poll(() => page.locator("#appGrid .cell img.cell__pic").evaluateAll((all) =>
+    all.map((img) => (img as HTMLImageElement).naturalWidth))).toEqual([24, 24]);
 
   const [download] = await Promise.all([
     page.waitForEvent("download", { timeout: 45_000 }),
@@ -148,5 +153,5 @@ test("a talker's fb picture is drawn from the folder's FB file, and goes back as
   ]);
   const members = await readZip(new Uint8Array(readFileSync(await download.path())));
   const keys = JSON.parse(new TextDecoder().decode(members.get(`${dir}Page_${PAGES.main}/Page.json`)!)).keyArray;
-  expect(keys[0].picName).toBe("daistfb");
+  expect(keys.slice(0, 2).map((key: { picName: string }) => key.picName)).toEqual(["daistfb", "heizungsw"]);
 });
