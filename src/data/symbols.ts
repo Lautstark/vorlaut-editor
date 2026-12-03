@@ -30,6 +30,7 @@ import {
   type ProviderId,
 } from "@lautstark/bildquelle";
 import { LANG } from "../core/boot.js";
+import { libraryNames } from "./metatalk.js";
 
 /** How many hits per source reach the dialog. Matches SEARCH_LIMIT in app.py.
  *  Exported because the picker's grid is a shared component now and takes it
@@ -414,8 +415,24 @@ const STANDS_IN: Readonly<Record<string, string>> = {
  * replaces - capped at 24 ranked hits, a stem behind a common word family
  * simply fell off the end. */
 export async function metacomImageByName(name: string): Promise<string | null> {
-  const path = metacom.idForName(STANDS_IN[name] ?? name);
+  const path = metacom.idForName(STANDS_IN[name] ?? name) ?? fbVariant(name);
   return path ? metacom.getImageUrl(path) : null;
+}
+
+/** Whether the folder has a picture of exactly this name. False until the
+ *  folder's index is read, which a caller deciding what a name means has to
+ *  allow for. */
+export const metacomKnows = (name: string): boolean => metacom.idForName(name) !== null;
+
+/* A name a MetaTalk vocabulary brought in METACOM's other spelling: the talker
+   writes "daistfb" for the folder's "daistFB" (data/metatalk.ts). Read since
+   2026-12-03 as the folder spells it where the folder was connected; a
+   Sammlung read before that, or with no folder yet, still holds the talker's
+   name, and this is what draws it. Still exact: the one spelling the talker
+   is known to change, and nothing else. */
+function fbVariant(name: string): string | null {
+  const other = name.replace(/[^/]*$/, (last) => libraryNames(last)[1] ?? last);
+  return other === name ? null : metacom.idForName(other);
 }
 
 /**

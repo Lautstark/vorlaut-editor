@@ -1237,7 +1237,10 @@ async function readVocabularyFile(bytes: Uint8Array<ArrayBuffer>): Promise<ReadF
     return null;
   }
   if (!metatalk.isVocabulary(members)) return null;
-  const read = metatalk.readVocabulary(members);
+  // A talker's "daistfb" read as the folder's "daistFB" where the folder has
+  // it; with no folder connected yet every name stays as the talker wrote it,
+  // and metacomImageByName() still finds the picture to draw.
+  const read = metatalk.readVocabulary(members, symbols.metacomKnows);
   return {
     layout: read.layout,
     name: read.name,

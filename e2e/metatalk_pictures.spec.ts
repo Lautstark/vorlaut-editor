@@ -1,11 +1,11 @@
 import { expect, test } from "@playwright/test";
-import { readFileSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 import { readZip, zipBytes } from "../src/data/zip.js";
 import { PACKAGE_INFO } from "../src/data/metatalk.js";
 import { label } from "./diy.js";
-import { pickExport } from "./sheets.js";
+import { openCollectionSettings, openPanel, pickExport } from "./sheets.js";
 
 /* A key's own picture goes to MetaTalk as a 133x111 PNG on white, whatever it
  * was kept as.
@@ -105,4 +105,48 @@ test("every picture goes to MetaTalk as a 133x111 PNG on white, and only a damag
   expect(picture("broken")).toBeUndefined();
   await expect(page.locator("#status"))
     .toHaveText(label("ui.metatalk_exported_missing", { name: "Fotos.4x7", n: 1 }));
+});
+
+/* METACOM's coloured variants end in "FB" in the folder - daistFB.png - and
+ * the talker names them "daistfb". A vocabulary read from the talker has to
+ * draw the folder's picture here, and go back to the talker as "daistfb". */
+test("a talker's fb picture is drawn from the folder's FB file, and goes back as fb", async ({ page }) => {
+  page.on("pageerror", (error) => { throw error; });
+  await page.goto("./");
+  const dir = `Package/Vocab_${VOCAB}/`;
+  const file = test.info().outputPath("Farben.4x7.mt40");
+  writeFileSync(file, await zipBytes([
+    { name: PACKAGE_INFO, data: encode({ packageVersion: "4.0", packageType: "vocab",
+      vocabInfo: { format: "4x7", lang: "de", id: VOCAB, baseVocabID: "BASE", version: "4.0",
+                   template: "keyGrid", name: "Farben.4x7" } }) },
+    { name: `${dir}Vocab.json`, data: encode({ pageInfoArray: [
+      { pageType: "page", id: PAGES.shared, lang: "de", name: "_Favorites", template: "keyGrid", version: "4.0" },
+      { pageType: "page", id: PAGES.main, lang: "de", name: "_MAIN", template: "keyGrid", version: "4.0" },
+    ] }) },
+    { name: `${dir}Page_${PAGES.shared}/Page.json`, data: encode({ keyArray: [] }) },
+    { name: `${dir}Page_${PAGES.main}/Page.json`, data: encode({ keyArray: [{
+      ...own("KEY-DAIST"), hasCustomImage: false, picName: "daistfb" }] }) },
+  ]));
+  await page.locator("#boardFile").setInputFiles(file);
+  await expect(page.locator("#appGrid .cell")).toHaveCount(28);
+
+  const root = join(test.info().outputPath("folder"), "METACOM");
+  mkdirSync(join(root, "PNG_ohne_Rahmen"), { recursive: true });
+  copyFileSync(join(HERE, "fixtures", "wide.png"), join(root, "PNG_ohne_Rahmen", "daistFB.png"));
+  await openCollectionSettings(page);
+  await openPanel(page, "#symbolPanel");
+  await page.locator("input[webkitdirectory]").setInputFiles(test.info().outputPath("folder"));
+  await page.locator("#collectionSheetClose").click();
+  await expect(page.locator("#collectionSheet")).toBeHidden();
+  // wide.png is 24 pixels across: the folder's picture, not a placeholder.
+  await expect.poll(() => page.locator("#appGrid .cell img.cell__pic").first()
+    .evaluate((img) => (img as HTMLImageElement).naturalWidth)).toBe(24);
+
+  const [download] = await Promise.all([
+    page.waitForEvent("download", { timeout: 45_000 }),
+    pickExport(page, "metatalk"),
+  ]);
+  const members = await readZip(new Uint8Array(readFileSync(await download.path())));
+  const keys = JSON.parse(new TextDecoder().decode(members.get(`${dir}Page_${PAGES.main}/Page.json`)!)).keyArray;
+  expect(keys[0].picName).toBe("daistfb");
 });
