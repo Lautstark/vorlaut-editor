@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { readZip, ZipUnreadable, zipBytes, type ZipMember } from "../../src/data/zip.js";
 import {
-  emptyColorAt, MetaTalkRefused, OWN_HOME, PACKAGE_INFO, readVocabulary, vocabularyFileName,
+  emptyColorAt, libraryNames, MetaTalkRefused, OWN_HOME, PACKAGE_INFO, readVocabulary,
+  talkerPicName, vocabularyFileName,
   writeVocabulary,
 } from "../../src/data/metatalk.js";
 import type { AppButton, AppLayout } from "../../src/core/types.js";
@@ -67,10 +68,15 @@ const mainKeys = full({
 
 /** A key as the export writes it back untouched: colorType 10 leaves as the
  *  link cyan spelled out, because MetaTalk Pro SE draws 10 as a white key. */
-const asWritten = <T extends { colorType?: { rawValue: number }; customColorString?: string }>(key: T) =>
-  key.colorType?.rawValue === 10
-    ? { ...key, colorType: { rawValue: 0 }, customColorString: key.customColorString ?? "D9FFFFFF" }
-    : key;
+const asWritten = <T extends { colorType?: { rawValue: number }; customColorString?: string; picName?: string }>(key: T) => {
+  let out: T = key;
+  if (key.colorType?.rawValue === 10) {
+    out = { ...out, colorType: { rawValue: 0 }, customColorString: key.customColorString ?? "D9FFFFFF" };
+  }
+  // ...and METACOM's "FB" as the talker spells it, "fb".
+  if (key.picName?.endsWith("FB")) out = { ...out, picName: key.picName.replace(/FB$/, "fb") };
+  return out;
+};
 const mainOut = mainKeys.map(asWritten);
 
 const pages = {
@@ -80,7 +86,13 @@ const pages = {
     empty("F-E2"), empty("F-E3"),
   ] },
   [MAIN]: { name: "_MAIN", keys: mainKeys },
-  [FOOD]: { name: "Essen", keys: full({ 0: lexicon("K-APFEL", "Apfel", "N", "apfel") }) },
+  [FOOD]: { name: "Essen", keys: full({
+    0: lexicon("K-APFEL", "Apfel", "N", "apfel"),
+    // METACOM's coloured variants: one as the talker spells it, one as an
+    // export before 2026-12-03 wrote it, in the folder's spelling.
+    10: lexicon("K-DAIST", "da", "EXTRA_LW", "daistfb"),
+    11: lexicon("K-TRAURIG", "traurig", "ADJ", "traurigFB"),
+  }) },
   [SHORT]: { name: "Kurz", keys: [lexicon("K-GEHEN", "gehen", "V", "gehen")] },
 };
 
@@ -393,5 +405,57 @@ describe("the zip it comes in", () => {
     }
     await expect(readZip(bytes)).rejects.toSatisfy(
       (error) => error instanceof ZipUnreadable && error.reason === "encrypted");
+  });
+});
+
+describe("METACOM's FB pictures, which the talker spells fb", () => {
+  /** The folder's spelling of the two coloured variants in the fixture. */
+  const folder = new Set(["daistFB", "traurigFB", "apfel", "banane"]);
+  const known = (name: string) => folder.has(name);
+
+  it("spells the FB token as the talker does, and leaves every other name alone", () => {
+    expect(talkerPicName("traurigFB")).toBe("traurigfb");
+    expect(talkerPicName("traurig2FB")).toBe("traurig2fb");
+    expect(talkerPicName("kuschelnFB_dh")).toBe("kuschelnfb_dh");
+    expect(talkerPicName("tee_fb")).toBe("tee_fb");
+    expect(talkerPicName("FBI")).toBe("FBI");
+    expect(talkerPicName("Apfel_rot-02")).toBe("Apfel_rot-02");
+    expect(libraryNames("daistfb")).toEqual(["daistfb", "daistFB"]);
+    expect(libraryNames("kuschelnfb_dh")).toEqual(["kuschelnfb_dh", "kuschelnFB_dh"]);
+    expect(libraryNames("apfel")).toEqual(["apfel"]);
+  });
+
+  it("reads the talker's fb as the folder's FB, and writes it back as fb", async () => {
+    const vocabulary = readVocabulary(await fixture(), known);
+    const layout = JSON.parse(JSON.stringify(vocabulary.layout)) as AppLayout;
+    expect(buttonOn(layout, FOOD, "da").symbol).toBe("metacom:daistFB");
+    const { page } = await written(layout, async () => null);
+    expect(page(FOOD)[10].picName).toBe("daistfb");
+    // The record is otherwise the one that was read.
+    expect(page(FOOD)[10]).toEqual(pages[FOOD].keys[10]);
+  });
+
+  it("keeps the talker's name where the folder has neither spelling, or no folder is there", async () => {
+    const { layout } = await read();
+    expect(buttonOn(layout, FOOD, "da").symbol).toBe("metacom:daistfb");
+    const none = readVocabulary(await fixture(), () => false);
+    expect(buttonOn(none.layout, FOOD, "da").symbol).toBe("metacom:daistfb");
+  });
+
+  it("writes an FB picture picked in the editor as fb, folders and all", async () => {
+    const { layout, pictureBytes } = await read();
+    buttonOn(layout, MAIN, "Banane").symbol = "metacom:Symbole_PNG/PNG_ohne_Rahmen/Gefuehle/traurig2FB";
+    buttonOn(layout, MAIN, "Saft").symbol = "metacom:kuschelnFB_dh";
+    const keys = (await written(layout, pictureBytes)).page(MAIN);
+    expect(keys[0].picName).toBe("traurig2fb");
+    expect(keys[1].picName).toBe("kuschelnfb_dh");
+  });
+
+  it("writes an untouched key whose record says FB as fb", async () => {
+    const { layout, pictureBytes } = await read();
+    // Unchanged: the symbol is the record's own name, in the folder's spelling.
+    expect(buttonOn(layout, FOOD, "traurig").symbol).toBe("metacom:traurigFB");
+    const key = (await written(layout, pictureBytes)).page(FOOD)[11];
+    expect(key).toEqual({ ...pages[FOOD].keys[11], picName: "traurigfb" });
   });
 });

@@ -158,13 +158,23 @@ function writeColor(key: MetaTalkRecord, color: string): void {
   if (color && !type) key.customColorString = `${color.slice(1).toUpperCase()}FF`;
 }
 
-/** A key read with colorType 10, as the talker draws what the editor shows:
- *  cyan, spelled out. A colour of its own already wins over its colorType on
- *  the talker, and stays. */
-function withoutLinkType(key: MetaTalkRecord): MetaTalkRecord {
-  if (rawValue(key.colorType) !== LINK_COLOR) return key;
-  return { ...key, colorType: { rawValue: 0 },
-           customColorString: text(key.customColorString) || `${LINK_CYAN.slice(1).toUpperCase()}FF` };
+/** A key as the talker has to read it to show what the editor shows, whether
+ *  or not anybody edited it.
+ *
+ *  colorType 10 becomes the cyan spelled out; a colour of its own already wins
+ *  over its colorType on the talker, and stays. And a picName in METACOM's
+ *  "FB" spelling becomes the talker's "fb": a record can carry one from an
+ *  export made before writePicture() spelled it so, and the key's symbol then
+ *  reads as unchanged, so nothing else would write it again. */
+function forTalker(key: MetaTalkRecord): MetaTalkRecord {
+  let out = key;
+  if (rawValue(key.colorType) === LINK_COLOR) {
+    out = { ...out, colorType: { rawValue: 0 },
+            customColorString: text(key.customColorString) || `${LINK_CYAN.slice(1).toUpperCase()}FF` };
+  }
+  const picName = text(key.picName);
+  if (picName && talkerPicName(picName) !== picName) out = { ...out, picName: talkerPicName(picName) };
+  return out;
 }
 
 /** The colour of an empty cell of a page read from MetaTalk, or "". An empty
@@ -194,20 +204,45 @@ type Fields = Pick<AppButton, "label" | "vocalization" | "symbol" | "wordClass" 
 const pictureName = (keyId: string): string => `KP_${keyId}.png`;
 const recordingName = (keyId: string): string => `KA_${keyId}.caf`;
 
+/** METACOM's coloured variant of a picture ends in "FB" - "traurigFB",
+ *  "traurig2FB", and with "_dh" after it, "kuschelnFB_dh". MetaTalk names the
+ *  same pictures with "fb": Silben.4x7 says "daistfb", and Bente's talker draws
+ *  "daistfb" and a "?" for "traurigFB" (2026-12-03). METACOM's own desktop
+ *  folder is not consistent either - "wuenschenfb", "tee_fb" - so the token is
+ *  matched in either case. */
+const FB = /fb(?=(_dh)?$)/i;
+
+/** A METACOM name as the talker spells it. */
+export const talkerPicName = (name: string): string => name.replace(FB, "fb");
+
+/** The names a talker's picName may have in the METACOM folder, as it stands
+ *  first: a name that is in the folder as written is that picture. */
+export const libraryNames = (picName: string): string[] => {
+  const upper = picName.replace(FB, "FB");
+  return upper === picName ? [picName] : [picName, upper];
+};
+
+/** Whether the METACOM folder has a picture of this name. */
+export type KnownPicture = (name: string) => boolean;
+
 /** What a key reads as. `pageIds` resolves a target name to a page id.
  *
  *  A key leading to a page that is not in this vocabulary - MetaTalk's own
  *  pages, or one that was deleted - reads as a plain key: there is nothing the
  *  editor could point it at. Its record still holds the target, and writing an
  *  untouched key back writes it unchanged. */
-function fieldsOf(key: MetaTalkRecord, pageIds: ReadonlyMap<string, string>): Fields {
+function fieldsOf(key: MetaTalkRecord, pageIds: ReadonlyMap<string, string>,
+                  known: KnownPicture = () => false): Fields {
   const own = key.hasCustomText === true;
   const label = own ? shown(key.customDisplayText) || shown(key.displayText) : shown(key.displayText);
   const said = own ? text(key.customSpeechText) : "";
 
   const picName = shown(key.picName);
+  // The talker's "daistfb" is the folder's "daistFB"; a name the folder does
+  // not have either way stays as the talker wrote it.
+  const library = libraryNames(picName).find(known) ?? picName;
   const symbol = key.hasCustomImage === true ? pictureName(text(key.id))
-    : picName ? `metacom:${picName}` : "";
+    : picName ? `metacom:${library}` : "";
 
   const page = pageIds.get(text(key.target));
   const action = rawValue(key.actionType);
@@ -244,7 +279,7 @@ const cellOf = (index: number, columns: number) => ({
   col: (index % (columns - 1)) + 1,
 });
 
-export function readVocabulary(members: Members): ReadVocabulary {
+export function readVocabulary(members: Members, known?: KnownPicture): ReadVocabulary {
   const packageInfo = json(members, PACKAGE_INFO);
   const vocabInfo = record(packageInfo.vocabInfo);
   const grid = gridOf(text(vocabInfo.format));
@@ -273,7 +308,7 @@ export function readVocabulary(members: Members): ReadVocabulary {
         return;
       }
       const id = text(key.id) || crypto.randomUUID().toUpperCase();
-      buttons.push({ id, ...at, ...fieldsOf(key, pageIds), metatalk: key });
+      buttons.push({ id, ...at, ...fieldsOf(key, pageIds, known), metatalk: key });
       const picture = members.get(`${dir}${pictureName(id)}`);
       if (key.hasCustomImage === true && picture) pictures.push({ name: pictureName(id), bytes: picture });
       const recording = members.get(`${dir}${recordingName(id)}`);
@@ -443,7 +478,7 @@ async function writePicture(key: MetaTalkRecord, symbol: string, at: Writing,
   // which folder it came from - "Symbole_PNG/PNG_ohne_Rahmen/Haus/haus4SW" -
   // and the device has its own pictures, so the folders mean nothing there.
   const named = symbol.startsWith("metacom:") ? symbol.slice("metacom:".length).split("/").pop() ?? "" : "";
-  key.picName = named || NONE;
+  key.picName = named ? talkerPicName(named) : NONE;
   key.hasCustomImage = !named && !!symbol && await carryPicture(symbol, at, media, dir, id);
 }
 
@@ -509,7 +544,7 @@ async function keyArray(buttons: readonly AppButton[], source: MetaTalkPage | un
   const keys: (MetaTalkRecord | undefined)[] = new Array(size).fill(undefined);
   for (const { index: place, key } of source?.rest ?? []) keys[place] = key;
   for (const [place, button] of placed) keys[place] = await keyFor(button, at, dir, media);
-  return Array.from(keys, (key) => (key ? withoutLinkType(key) : emptyKey()));
+  return Array.from(keys, (key) => (key ? forTalker(key) : emptyKey()));
 }
 
 /** MetaTalk links by name, so every page needs one and no two may share it. */
