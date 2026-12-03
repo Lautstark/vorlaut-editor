@@ -162,10 +162,13 @@ function writeColor(key: MetaTalkRecord, color: string): void {
  *  or not anybody edited it.
  *
  *  colorType 10 becomes the cyan spelled out; a colour of its own already wins
- *  over its colorType on the talker, and stays. And a picName in METACOM's
- *  "FB" spelling becomes the talker's "fb": a record can carry one from an
- *  export made before writePicture() spelled it so, and the key's symbol then
- *  reads as unchanged, so nothing else would write it again. */
+ *  over its colorType on the talker, and stays.
+ *
+ *  A picName the key was read with stays as it is - MetaTalk's M_empty, and
+ *  whatever the talker wrote - with one exception: METACOM's "FB" ending,
+ *  which only an export from before writePicture() spelled names for the
+ *  talker can have put there. Such a key reads as unchanged, so nothing else
+ *  would write it again. */
 function forTalker(key: MetaTalkRecord): MetaTalkRecord {
   let out = key;
   if (rawValue(key.colorType) === LINK_COLOR) {
@@ -173,7 +176,7 @@ function forTalker(key: MetaTalkRecord): MetaTalkRecord {
             customColorString: text(key.customColorString) || `${LINK_CYAN.slice(1).toUpperCase()}FF` };
   }
   const picName = text(key.picName);
-  if (picName && talkerPicName(picName) !== picName) out = { ...out, picName: talkerPicName(picName) };
+  if (FB.test(picName)) out = { ...out, picName: picName.replace(FB, "fb") };
   return out;
 }
 
@@ -204,26 +207,23 @@ type Fields = Pick<AppButton, "label" | "vocalization" | "symbol" | "wordClass" 
 const pictureName = (keyId: string): string => `KP_${keyId}.png`;
 const recordingName = (keyId: string): string => `KA_${keyId}.caf`;
 
-/** METACOM's coloured variant of a picture ends in "FB" - "traurigFB",
- *  "traurig2FB", and with "_dh" after it, "kuschelnFB_dh". MetaTalk names the
- *  same pictures with "fb": Silben.4x7 says "daistfb", and Bente's talker draws
- *  "daistfb" and a "?" for "traurigFB" (2026-12-03). METACOM's own desktop
- *  folder is not consistent either - "wuenschenfb", "tee_fb" - so the token is
- *  matched in either case. */
-const FB = /fb(?=(_dh)?$)/i;
+/** A METACOM name as the talker spells it: in lower case, all of it.
+ *
+ *  MetaTalk names every picture in lower case - its own vocabularies hold no
+ *  picName with a capital but its special M_empty - and the talker draws a
+ *  "?" for a name with one. Bente's whole Sammlung, exported with the folder's
+ *  spelling, showed a "?" on every key whose METACOM file has a capital
+ *  (heizungSW, Sofa, STOPProt) and on none of the others (2026-12-03). Safe
+ *  to fold: no two of METACOM 9's 17,114 names differ only by case. */
+export const talkerPicName = (name: string): string => name.toLowerCase();
 
-/** A METACOM name as the talker spells it. */
-export const talkerPicName = (name: string): string => name.replace(FB, "fb");
+/* METACOM's coloured variants end in "FB" - "traurigFB", "kuschelnFB_dh".
+   Only for a record an earlier export wrote (forTalker()). */
+const FB = /FB(?=(_dh)?$)/;
 
-/** The names a talker's picName may have in the METACOM folder, as it stands
- *  first: a name that is in the folder as written is that picture. */
-export const libraryNames = (picName: string): string[] => {
-  const upper = picName.replace(FB, "FB");
-  return upper === picName ? [picName] : [picName, upper];
-};
-
-/** Whether the METACOM folder has a picture of this name. */
-export type KnownPicture = (name: string) => boolean;
+/** The folder's own spelling of a talker's picName, or null where the folder
+ *  has no picture of that name in any case - or is not read yet. */
+export type LibraryName = (picName: string) => string | null;
 
 /** What a key reads as. `pageIds` resolves a target name to a page id.
  *
@@ -232,17 +232,16 @@ export type KnownPicture = (name: string) => boolean;
  *  editor could point it at. Its record still holds the target, and writing an
  *  untouched key back writes it unchanged. */
 function fieldsOf(key: MetaTalkRecord, pageIds: ReadonlyMap<string, string>,
-                  known: KnownPicture = () => false): Fields {
+                  library: LibraryName = () => null): Fields {
   const own = key.hasCustomText === true;
   const label = own ? shown(key.customDisplayText) || shown(key.displayText) : shown(key.displayText);
   const said = own ? text(key.customSpeechText) : "";
 
   const picName = shown(key.picName);
-  // The talker's "daistfb" is the folder's "daistFB"; a name the folder does
-  // not have either way stays as the talker wrote it.
-  const library = libraryNames(picName).find(known) ?? picName;
+  // The talker's "heizungsw" is the folder's "heizungSW"; a name the folder
+  // does not have in any case stays as the talker wrote it.
   const symbol = key.hasCustomImage === true ? pictureName(text(key.id))
-    : picName ? `metacom:${library}` : "";
+    : picName ? `metacom:${library(picName) ?? picName}` : "";
 
   const page = pageIds.get(text(key.target));
   const action = rawValue(key.actionType);
@@ -279,7 +278,7 @@ const cellOf = (index: number, columns: number) => ({
   col: (index % (columns - 1)) + 1,
 });
 
-export function readVocabulary(members: Members, known?: KnownPicture): ReadVocabulary {
+export function readVocabulary(members: Members, library?: LibraryName): ReadVocabulary {
   const packageInfo = json(members, PACKAGE_INFO);
   const vocabInfo = record(packageInfo.vocabInfo);
   const grid = gridOf(text(vocabInfo.format));
@@ -308,7 +307,7 @@ export function readVocabulary(members: Members, known?: KnownPicture): ReadVoca
         return;
       }
       const id = text(key.id) || crypto.randomUUID().toUpperCase();
-      buttons.push({ id, ...at, ...fieldsOf(key, pageIds, known), metatalk: key });
+      buttons.push({ id, ...at, ...fieldsOf(key, pageIds, library), metatalk: key });
       const picture = members.get(`${dir}${pictureName(id)}`);
       if (key.hasCustomImage === true && picture) pictures.push({ name: pictureName(id), bytes: picture });
       const recording = members.get(`${dir}${recordingName(id)}`);

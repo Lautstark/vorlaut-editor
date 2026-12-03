@@ -30,7 +30,6 @@ import {
   type ProviderId,
 } from "@lautstark/bildquelle";
 import { LANG } from "../core/boot.js";
-import { libraryNames } from "./metatalk.js";
 
 /** How many hits per source reach the dialog. Matches SEARCH_LIMIT in app.py.
  *  Exported because the picker's grid is a shared component now and takes it
@@ -415,24 +414,22 @@ const STANDS_IN: Readonly<Record<string, string>> = {
  * replaces - capped at 24 ranked hits, a stem behind a common word family
  * simply fell off the end. */
 export async function metacomImageByName(name: string): Promise<string | null> {
-  const path = metacom.idForName(STANDS_IN[name] ?? name) ?? fbVariant(name);
+  const path = metacom.idForName(STANDS_IN[name] ?? name) ?? metacom.idForNameIgnoringCase(name);
   return path ? metacom.getImageUrl(path) : null;
 }
 
-/** Whether the folder has a picture of exactly this name. False until the
- *  folder's index is read, which a caller deciding what a name means has to
- *  allow for. */
-export const metacomKnows = (name: string): boolean => metacom.idForName(name) !== null;
-
-/* A name a MetaTalk vocabulary brought in METACOM's other spelling: the talker
-   writes "daistfb" for the folder's "daistFB" (data/metatalk.ts). Read since
-   2026-12-03 as the folder spells it where the folder was connected; a
-   Sammlung read before that, or with no folder yet, still holds the talker's
-   name, and this is what draws it. Still exact: the one spelling the talker
-   is known to change, and nothing else. */
-function fbVariant(name: string): string | null {
-  const other = name.replace(/[^/]*$/, (last) => libraryNames(last)[1] ?? last);
-  return other === name ? null : metacom.idForName(other);
+/** The folder's own spelling of a name a MetaTalk vocabulary brought, or null.
+ *
+ *  The talker writes every name in lower case - "heizungsw" for the folder's
+ *  heizungSW.png (data/metatalk.ts) - so a vocabulary read off it is read
+ *  with the folder's spelling where the folder can say it. Null until the
+ *  folder's index is read; a Sammlung read then keeps the talker's names,
+ *  and metacomImageByName() above still draws them, ignoring case the same
+ *  way. bildquelle refuses a name two files answer to. */
+export function metacomLibraryName(name: string): string | null {
+  if (metacom.idForName(name)) return name;
+  const id = metacom.idForNameIgnoringCase(name);
+  return id ? id.split("/").pop()!.replace(/\.[^.]*$/, "") : null;
 }
 
 /**
