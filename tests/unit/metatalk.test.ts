@@ -457,6 +457,24 @@ describe("METACOM names, which the talker spells in lower case", () => {
     expect((await written(layout, pictureBytes)).page(MAIN)[4].picName).toBe("M_empty");
   });
 
+  it("writes an untouched key's record name in lower case, but MetaTalk's M_empty", async () => {
+    const { layout, pictureBytes } = await read();
+    // Records as an earlier export of this editor left them, on untouched keys.
+    const records = ["Sofa", "heizungSW", "kuschelnFB_dh", "M_empty", "m_home"];
+    const main = layout.pages[0]!;
+    records.forEach((picName, at) => {
+      const id = `K-REC-${at}`;
+      main.buttons.push({
+        id, row: 3, col: at + 1, label: picName, vocalization: "", symbol: `metacom:${picName}`,
+        wordClass: "", act: { kind: "append" },
+        metatalk: { ...lexicon(id, picName, "N", picName), displayText: picName },
+      });
+    });
+    const keys = (await written(layout, pictureBytes)).page(MAIN);
+    expect(keys.slice(18, 23).map((key: { picName: string }) => key.picName))
+      .toEqual(["sofa", "heizungsw", "kuschelnfb_dh", "M_empty", "m_home"]);
+  });
+
   it("writes an untouched key whose record an earlier export left in FB as fb", async () => {
     const { layout, pictureBytes } = await read();
     expect(buttonOn(layout, FOOD, "traurig").symbol).toBe("metacom:traurigFB");

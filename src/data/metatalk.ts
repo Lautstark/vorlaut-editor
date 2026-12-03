@@ -164,11 +164,13 @@ function writeColor(key: MetaTalkRecord, color: string): void {
  *  colorType 10 becomes the cyan spelled out; a colour of its own already wins
  *  over its colorType on the talker, and stays.
  *
- *  A picName the key was read with stays as it is - MetaTalk's M_empty, and
- *  whatever the talker wrote - with one exception: METACOM's "FB" ending,
- *  which only an export from before writePicture() spelled names for the
- *  talker can have put there. Such a key reads as unchanged, so nothing else
- *  would write it again. */
+ *  And every picName leaves in lower case, the one the key was read with too,
+ *  but MetaTalk's own M_empty (MIXED_CASE). A key carrying a record from an
+ *  earlier export of this editor reads as unchanged, so nothing else would
+ *  write its name again - and Bente's Sammlung held 187 such records with a
+ *  capital, from before writePicture() folded names (2026-12-03). The talker
+ *  cannot have written one: MetaTalk's own vocabularies hold no other name
+ *  with a capital. */
 function forTalker(key: MetaTalkRecord): MetaTalkRecord {
   let out = key;
   if (rawValue(key.colorType) === LINK_COLOR) {
@@ -176,7 +178,9 @@ function forTalker(key: MetaTalkRecord): MetaTalkRecord {
             customColorString: text(key.customColorString) || `${LINK_CYAN.slice(1).toUpperCase()}FF` };
   }
   const picName = text(key.picName);
-  if (FB.test(picName)) out = { ...out, picName: picName.replace(FB, "fb") };
+  if (!MIXED_CASE.has(picName) && talkerPicName(picName) !== picName) {
+    out = { ...out, picName: talkerPicName(picName) };
+  }
   return out;
 }
 
@@ -217,9 +221,8 @@ const recordingName = (keyId: string): string => `KA_${keyId}.caf`;
  *  to fold: no two of METACOM 9's 17,114 names differ only by case. */
 export const talkerPicName = (name: string): string => name.toLowerCase();
 
-/* METACOM's coloured variants end in "FB" - "traurigFB", "kuschelnFB_dh".
-   Only for a record an earlier export wrote (forTalker()). */
-const FB = /FB(?=(_dh)?$)/;
+/* The names MetaTalk itself writes with a capital, kept as they are. */
+const MIXED_CASE: ReadonlySet<string> = new Set(["M_empty"]);
 
 /** The folder's own spelling of a talker's picName, or null where the folder
  *  has no picture of that name in any case - or is not read yet. */
