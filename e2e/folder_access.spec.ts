@@ -87,3 +87,31 @@ test("nothing is said while every folder works", async ({ page }) => {
   await expect(page.locator("#device .cell")).toHaveCount(6);
   await expect(notice(page)).toHaveCount(0);
 });
+
+/*
+ * 2026-12-05: the tab had been open for two days when Chrome let go of the
+ * METACOM folder, with no reload in between. The pictures went and the notice
+ * stayed hidden, because the provider only asked the browser at start. The
+ * notice now looks again whenever the page comes back into view.
+ */
+test("the METACOM folder withdrawn while the page is open: coming back to it shows the notice, and one press brings the pictures back", async ({ page }) => {
+  await start(page);
+  await rememberMetacomFolder(page, "METACOM_9", ["trinken", "essen"]);
+  await writeFolders(page, { permission: { METACOM_9: "granted" }, asked: [] });
+  await page.reload();
+  await expect(page.locator("#device .cell")).toHaveCount(6);
+  await expect(notice(page)).toHaveCount(0);
+
+  // The browser lets go while nobody is looking, and the page is not reloaded.
+  await page.evaluate(() => { (window as unknown as { stayed: boolean }).stayed = true; });
+  await writeFolders(page, { permission: { METACOM_9: "prompt" } });
+  await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+
+  await expect(notice(page)).toContainText(/„METACOM_9“|“METACOM_9”/);
+  await expect(notice(page)).toContainText(/fehlen die Bilder|pictures from the folder are missing/);
+
+  await notice(page).getByRole("button", { name: either(ACCESS.de.allow, ACCESS.en.allow) }).click();
+  await expect(notice(page)).toHaveCount(0);
+  expect((await readFolders(page)).asked).toEqual(["METACOM_9"]);
+  expect(await page.evaluate(() => (window as unknown as { stayed?: boolean }).stayed)).toBe(true);
+});
