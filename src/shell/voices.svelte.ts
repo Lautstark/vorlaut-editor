@@ -33,7 +33,8 @@ import { LANG, LANGUAGE_NAMES, LANGUAGES, rememberLanguage, setLanguage }
   from "../core/boot.js";
 import { DEFAULT_LANGUAGE } from "../core/boot_data.js";
 import { state } from "../core/state.js";
-import { isApp } from "../core/types.js";
+import { isGrid } from "../core/types.js";
+import { offers } from "../core/targets.js";
 import { applyTexts } from "../core/texts.js";
 import { save } from "../core/save.js";
 import * as symbols from "../data/symbols.js";
@@ -242,7 +243,12 @@ export function voiceState(): string {
  *  rather than only the ones edited afterwards. With nothing to choose between,
  *  where to go instead - which is the whole of the round trip the split costs. */
 export const voiceHint = (): string =>
-  haveVoices() ? t("ui.voice_rebuild") : t("ui.voice_none_where");
+  !haveVoices() ? t("ui.voice_none_where")
+  : voiceIsPreview() ? t("ui.voice_preview_note") : t("ui.voice_rebuild");
+
+/** Whether the Sammlung's Stimme is only the editor's own, for its ▶: true
+ *  where the device speaks with a voice of its own choosing (adr/0028). */
+export const voiceIsPreview = (): boolean => !offers(live()).speaksWithVoice;
 
 /** Not the module's "no voice matches that": this is a machine with nothing to
  *  choose between at all, and what to do about it is this product's. */
@@ -633,6 +639,10 @@ export interface SheetPanel {
   section: () => string;
   state: () => string;
   body: Component<Record<string, never>>;
+  /** Whether the open Sammlung's Ziel has this panel at all. Asked each time
+   *  the sheet is drawn, because two Ziele share one editor and switching
+   *  between them does not hand the shell a new list. Absent is always. */
+  shown?: () => boolean;
 }
 
 let panels = $state.raw<SheetPanel[]>([]);
@@ -641,7 +651,8 @@ export function collectionSheetPanel(list: SheetPanel[] | null): void {
   panels = list ?? [];
 }
 
-export const editorPanels = (): SheetPanel[] => panels;
+export const editorPanels = (): SheetPanel[] =>
+  panels.filter((one) => one.shown?.() ?? true);
 
 /** Whether the talker's language panel is drawn at all.
  *
@@ -650,7 +661,7 @@ export const editorPanels = (): SheetPanel[] => panels;
  * a field nobody has looked at - and only falls back to this one when the
  * voice name carries no usable tag. So the panel is hidden rather than offered
  * and ignored. */
-export const deviceLanguageShown = (): boolean => !isApp(live());
+export const deviceLanguageShown = (): boolean => !isGrid(live());
 
 /**
  * Which symbol collection this Sammlung's pictures come from.

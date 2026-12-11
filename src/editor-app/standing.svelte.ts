@@ -29,7 +29,7 @@
 // panel showed it, so which one that was had to be remembered between renders;
 // now a press opens a sheet that carries its own copy and closes over it, and
 // the board goes back to having nothing on it that outlives a press.
-import { isApp } from "../core/types.js";
+import { isGrid } from "../core/types.js";
 import type { AppButton, AppLayout, AppPage, WordColor } from "../core/types.js";
 import { LANG } from "../core/boot.js";
 
@@ -80,7 +80,7 @@ export function board(): AppLayout {
      the reason its header gives at length - so every write below is still a
      write into the layout the save loop hands to IndexedDB. */
   const held = live();
-  if (!isApp(held)) throw new Error("the tablet editor was given a talker Sammlung");
+  if (!isGrid(held)) throw new Error("the tablet editor was given a talker Sammlung");
   return held;
 }
 

@@ -8,7 +8,7 @@ import { state } from "../core/state.js";
 import { saveNow } from "../core/save.js";
 import { t } from "../core/texts.js";
 import { reason } from "../core/errors.js";
-import { isApp } from "../core/types.js";
+import { targetOf } from "../core/targets.js";
 import type { AppLayout, Layout } from "../core/types.js";
 import { exportVocabulary } from "../backend/index.js";
 import { MetaTalkRefused, vocabularyFileName } from "../data/metatalk.js";
@@ -82,8 +82,11 @@ function exportsFor(layout: Layout): { lead: ExportDoor; otherwise: ExportDoor[]
    * and goes into the fold. Only such a Sammlung is offered this one: the
    * vocabulary is written from the file it was read from (data/metatalk.ts). */
   const metatalk: ExportDoor = { which: "metatalk", run: () => { void exportMetaTalk(); } };
-  if (!isApp(layout)) return { lead: talker, otherwise: [app] };
-  return layout.metatalk ? { lead: metatalk, otherwise: [app] } : { lead: app, otherwise: [] };
+  switch (targetOf(layout)) {
+    case "metatalk": return { lead: metatalk, otherwise: [app] };
+    case "app": return { lead: app, otherwise: [] };
+    default: return { lead: talker, otherwise: [app] };
+  }
 }
 
 /** The one entry, the doors behind it, and the one this Sammlung is for.

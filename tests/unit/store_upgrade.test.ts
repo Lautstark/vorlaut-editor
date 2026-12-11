@@ -1,4 +1,4 @@
-/* A database at version 3, opened by code at version 7.
+/* A database at version 3, opened by code at version 8.
  *
  * This is the test adr/0015 exists to make possible, and it is written the one
  * way that proves anything: a database is built here the way version 3 built
@@ -146,7 +146,7 @@ beforeAll(async () => {
   store.onMigrated((what) => { announced.push(what); });
 });
 
-describe("a version 3 database opened by version 7", () => {
+describe("a version 3 database opened by version 8", () => {
   it("keeps every Sammlung, in the order the sidebar draws", async () => {
     const list = await store.readCollections();
     expect(list.collections.map((one) => one.name)).toEqual(["Bedroom", "Kitchen"]);
@@ -244,7 +244,7 @@ describe("a version 3 database opened by version 7", () => {
      async () => {
        await store.readCollections();
        const seen = await inspect();
-       expect(seen.version).toBe(7);
+       expect(seen.version).toBe(8);
        // `data` is gone with the build that wrote it (adr/0011), and nothing
        // from version 3's shape survives except its contents. `speech`, which
        // the step to 5 added, is gone too: the step to 7 moved the cache to a
@@ -256,6 +256,6 @@ describe("a version 3 database opened by version 7", () => {
   it("says so, rather than moving somebody's boards in silence", async () => {
     await store.readCollections();
     expect(announced).toHaveLength(1);
-    expect(announced[0]).toEqual({ from: 3, to: 7, boards: 2 });
+    expect(announced[0]).toEqual({ from: 3, to: 8, boards: 2 });
   });
 });

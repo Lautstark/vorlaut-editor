@@ -328,6 +328,37 @@ export const STEPS: readonly Step[] = [
       if (db.objectStoreNames.contains("speech")) db.deleteObjectStore("speech");
     },
   },
+  {
+    /* 7 -> 8: a MetaTalk Sammlung says so in its Target (adr/0028).
+     *
+     * The walk the step to 6 makes, over bringForward() again, because that is
+     * where data/upgrade.ts's new transform sits beside the old one - a layout
+     * that crossed 6 already is left alone by that half. Only MetaTalk
+     * Sammlungen move: a DIY one keeps its absent Target and a tablet one its
+     * "app", byte for byte, with their stamps. A moved record gets `updatedAt`
+     * one later for the reason the step to 6 gives - so a connected folder is
+     * written the new text rather than handing the old one back. */
+    to: 8,
+    expects: ["collections", "layouts"],
+    async run(_db, tx) {
+      const layouts = tx.objectStore("layouts");
+      const collections = tx.objectStore("collections");
+      /* getAll() rather than a cursor, and it is the shape of the data that
+       * decides: the cap is LIMITS.maxSets pages in one of at most a few dozen
+       * Sammlungen, which is a few megabytes at the outside, and a cursor
+       * whose every step is an await is a longer transaction for no gain. The
+       * step to 3 walks its records the same way for the same reason. */
+      for (const held of await layouts.getAll()) {
+        const record = asRecord(held);
+        if (!record) continue;
+        const next = bringTextForward(record.text);
+        if (next === null) continue;
+        await layouts.put({ ...held, text: next, updatedAt: later(record) });
+        const row = asRegistered(await collections.get(String(record["id"])));
+        if (row) await collections.put({ ...row, updatedAt: later(row) });
+      }
+    },
+  },
 ];
 
 /** The steps between where this database is and where it has to be.

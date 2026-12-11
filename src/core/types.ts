@@ -242,7 +242,15 @@ export interface CollectionList {
  * registry is keyed by, and it is the whole of what src/shell/ knows about
  * there being more than one of them.
  */
-export type Target = "diy" | "app";
+export type Target = "diy" | "app" | "metatalk";
+
+/** What a Sammlung's pages are: five keys or a Raster. It follows from the
+ *  Target and is never stored - two Targets, the vorlaut-App and MetaTalk,
+ *  share the Raster and so share the editor. See adr/0028. */
+export type Shape = "five" | "grid";
+
+export const shapeOf = (target: Target | undefined): Shape =>
+  target === "app" || target === "metatalk" ? "grid" : "five";
 
 /** A whole Sammlung, in whichever shape its target asks for.
  *
@@ -313,7 +321,10 @@ export type WordColor = "fill" | "border" | "off";
  * an OBF board, a button is an OBF button, and the sentence bar is §7.3.
  */
 export interface AppLayout {
-  target: "app";
+  /** Which of the two Raster Targets. A Sammlung read from a MetaTalk .mt40
+   *  is "metatalk" and carries `metatalk` beside it (adr/0026, adr/0028);
+   *  data/upgrade.ts moves one stored before the third Target existed. */
+  target: "app" | "metatalk";
   language?: string;
   voice?: string;
   /** Which symbol collection this Sammlung's pictures come from.
@@ -465,10 +476,13 @@ export interface GridSize {
  * board this product has ever saved as an app Sammlung with no pages in it,
  * which is an empty screen rather than an error.
  */
-export const isApp = (layout: Layout): layout is AppLayout =>
-  layout.target === "app";
+export const isGrid = (layout: Layout): layout is AppLayout =>
+  shapeOf(layout.target) === "grid";
 export const isDiy = (layout: Layout): layout is DiyLayout =>
-  layout.target !== "app";
+  shapeOf(layout.target) === "five";
+/** A Raster Sammlung read from MetaTalk, and so one with its records. */
+export const isMetaTalk = (layout: Layout): layout is AppLayout & { metatalk: MetaTalkVocab } =>
+  layout.target === "metatalk" && isGrid(layout) && layout.metatalk !== undefined;
 
 /** What a talker key does, with the default written out.
  *

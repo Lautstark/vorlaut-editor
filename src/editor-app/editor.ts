@@ -24,7 +24,7 @@
 import { status } from "../shell/dom.js";
 import { state } from "../core/state.js";
 import type { Editor } from "../core/editor.js";
-import { isApp } from "../core/types.js";
+import { isGrid } from "../core/types.js";
 import type { AppButton, GridSize, Layout } from "../core/types.js";
 import { GRID, LANG } from "../core/boot.js";
 import { collectionPages } from "../shell/collections.js";
@@ -195,7 +195,7 @@ export const app: Editor = {
    * clamped to wherever the last one was standing rather than at whichever
    * page the Sammlung before it happened to be open at. */
   adopt(): void {
-    at.here = isApp(state.layout) ? state.layout.home : "";
+    at.here = isGrid(state.layout) ? state.layout.home : "";
     render();
   },
 
@@ -225,7 +225,7 @@ export const app: Editor = {
    * a fixed four keys there, so sets and work move together. A page here holds
    * anything between nothing and sixty-six. */
   count(layout: Layout): number {
-    if (!isApp(layout)) return 0;
+    if (!isGrid(layout)) return 0;
     /* The shared first column adds its own length once, not once per page.
      *
      * That is the count's own argument turned on the one case that could

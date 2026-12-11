@@ -96,9 +96,9 @@
      a page-leading button is coloured as a category on real German boards, and
      BuilderTabletPackageTest asserts exactly that of the navigating button in
      the round-trip sample. -->
-<FormRow label={t("ui.app_button_class")}>
+{#if s.wordClasses}<FormRow label={t("ui.app_button_class")}>
   {#snippet children({ labelledBy })}<Dropdown field start label={s.classes.label} build={s.classes.build} id={s.classes.id} {labelledBy} />{/snippet}
-</FormRow>
+</FormRow>{/if}
 
 <!-- Only for a Sammlung read from MetaTalk, where a key's colour is the
      author's and the talker shows it - AppButton.keyColor. Everywhere else the

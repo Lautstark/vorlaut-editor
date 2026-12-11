@@ -46,7 +46,8 @@
  *   count()   how much is in one, for the list and for the delete question.
  *   unit      what that number counts, so the shell can put a word to it.
  */
-import type { GridSize, Layout, Target } from "./types.js";
+import { shapeOf } from "./types.js";
+import type { GridSize, Layout, Shape, Target } from "./types.js";
 
 export interface Editor {
   /** What a Sammlung looks like before anybody has typed in it.
@@ -109,8 +110,9 @@ export interface EditorHalf {
   wire(): void | (() => void);
 }
 
-/** Every editor there is, by the target it serves. */
-export type Editors = Record<Target, EditorHalf>;
+/** Every editor there is, by the Shape it edits. Two Targets share the Raster
+ *  editor (adr/0028), so the registry is keyed by what the pages are. */
+export type Editors = Record<Shape, EditorHalf>;
 
 /** What a Sammlung is for when nobody has said.
  *
@@ -126,7 +128,7 @@ export const FIRST_TARGET: Target = "diy";
 
 let registry: Editors | null = null;
 let installed: Editor | null = null;
-let showing: Target | null = null;
+let showing: Shape | null = null;
 /** The outgoing editor's teardown, held until it is replaced. */
 let letGo: (() => void) | null = null;
 
@@ -144,7 +146,7 @@ export function useEditors(all: Editors): void {
  */
 export function editorFor(target: Target): Editor {
   if (!registry) throw new Error("no editors are registered");
-  return registry[target].editor;
+  return registry[shapeOf(target)].editor;
 }
 
 /** The same, read off a layout rather than named. Absent counts as "diy", for
@@ -169,16 +171,16 @@ export function editorOf(layout: Layout): Editor {
  */
 export function showEditorFor(layout: Layout): void {
   if (!registry) throw new Error("no editors are registered");
-  const target: Target = layout.target ?? FIRST_TARGET;
-  const half = registry[target];
-  if (showing !== target) {
+  const shape = shapeOf(layout.target ?? FIRST_TARGET);
+  const half = registry[shape];
+  if (showing !== shape) {
     // Whatever the outgoing editor registered with the shell, taken back
     // before its markup goes - see EditorHalf.wire().
     letGo?.();
     letGo = null;
     half.mount();
     letGo = half.wire() || null;
-    showing = target;
+    showing = shape;
     installed = half.editor;
     // The labels this editor's own markup needs, which applyTexts() could not
     // have set: at the first paint there was no editor, and at every switch

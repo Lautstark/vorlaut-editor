@@ -116,7 +116,7 @@ export function fiveKeysPerPage(layout: unknown): boolean {
   // A tablet Sammlung has pages of its own and never had a set key. Asked by
   // the flag rather than by the absence of `sets`, which is DiyLayout.target's
   // own rule: absent counts as "diy".
-  if (layout["target"] === "app") return false;
+  if (layout["target"] === "app" || layout["target"] === "metatalk") return false;
   const sets = layout["sets"];
   if (!Array.isArray(sets)) return false;
   const pages = sets.filter(isRecord);
@@ -156,6 +156,18 @@ export function fiveKeysPerPage(layout: unknown): boolean {
   return true;
 }
 
+/** A Raster Sammlung read from MetaTalk, as the third Target (adr/0028).
+ *
+ * Until 2026-12-11 one was an "app" Sammlung with MetaTalk's records beside it,
+ * and every reader had to look for the records to know. The records are what
+ * decides it here too, once, and from then on the Target says it. Nothing else
+ * in the layout moves, so every export reads the same bytes it read before. */
+export function metaTalkIsATarget(layout: unknown): boolean {
+  if (!isRecord(layout) || layout["target"] !== "app" || !isRecord(layout["metatalk"])) return false;
+  layout["target"] = "metatalk";
+  return true;
+}
+
 /* --- what a step and a Sicherung both need -------------------------------- */
 
 /** Every transform above, applied in the order they were written.
@@ -164,7 +176,9 @@ export function fiveKeysPerPage(layout: unknown): boolean {
  * knowing about one of these and not the next. Answers whether anything moved.
  */
 export function bringForward(layout: unknown): boolean {
-  return fiveKeysPerPage(layout);
+  const keys = fiveKeysPerPage(layout);
+  const target = metaTalkIsATarget(layout);
+  return keys || target;
 }
 
 /** The same, on the bytes a record holds: the new text, or null for a layout

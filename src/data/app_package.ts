@@ -96,7 +96,7 @@ import { LANGUAGE_CODES, DEFAULT_LANGUAGE } from "../device/layout_facts.js";
 import { encodeOpus, ENCODER_RATE, type OpusClip } from "./opus.js";
 import { zipBytes, type ZipMember } from "./zip.js";
 import { WORD_CLASSES } from "../core/boot_data.js";
-import { PAGE_KEY, actOf, says } from "../core/types.js";
+import { PAGE_KEY, actOf, isGrid, says } from "../core/types.js";
 import type {
   Act, AppButton, AppLayout, CollectionRef, DiyLayout, Layout, WordColor,
 } from "../core/types.js";
@@ -512,7 +512,7 @@ const named = (text: string, none: string): string =>
  * reference, and the reference is the one thing the editor never shows. */
 export function symbolPlaces(layout: Layout): SymbolPlace[] {
   const out: SymbolPlace[] = [];
-  if (layout.target === "app") {
+  if (isGrid(layout)) {
     for (const { button, where } of appButtons(layout)) {
       out.push({
         reference: String(button.symbol ?? ""),
@@ -567,7 +567,7 @@ export const references = (layout: Layout): string[] =>
  */
 export function spokenTexts(layout: Layout): string[] {
   const out: string[] = [];
-  if (layout.target === "app") {
+  if (isGrid(layout)) {
     for (const { button } of appButtons(layout)) {
       // Both questions, because both utter: does it join the sentence, or is
       // it the interjection that speaks without joining one.
@@ -693,7 +693,7 @@ export function buildAppPackage(input: PackageInput): AppPackage {
   // Which mapping, and nothing else branches on it below: the manifest, the
   // member names and the licence flag are facts about a package rather than
   // about what is in one.
-  const { boards, root } = layout.target === "app"
+  const { boards, root } = isGrid(layout)
     ? appBoards(layout, input, files, locale)
     : diyBoards(layout, input, files, locale);
 
@@ -740,7 +740,7 @@ export function buildAppPackage(input: PackageInput): AppPackage {
   // §4.1: false is the default, so the field is written only where it is
   // asked for. A talker Sammlung never asks - its first column is the set key
   // and the speaker's empty corner, which is not a column of anything.
-  if (layout.target === "app" && layout.firstColumnGap === true) {
+  if (isGrid(layout) && layout.firstColumnGap === true) {
     manifest.ext_lautstark_first_column_gap = true;
   }
   // §4.1 and §7.5: 0 is off and is what absent means, so the fields are
@@ -751,7 +751,7 @@ export function buildAppPackage(input: PackageInput): AppPackage {
   // clamp, so writing an out-of-range number would produce a package whose
   // manifest disagrees with what any conformant reader does with it - and the
   // one number a builder must never write is one that reads back differently.
-  if (layout.target === "app") {
+  if (isGrid(layout)) {
     const hold = pressTiming(layout.holdTimeMs);
     if (hold) manifest.ext_lautstark_hold_time_ms = hold;
     const release = pressTiming(layout.releaseTimeMs);

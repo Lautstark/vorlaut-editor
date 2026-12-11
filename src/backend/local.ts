@@ -15,7 +15,7 @@
 // to call them, what to throw away, lived in builder.py and threw here - and
 // it is at the foot of this file now.
 
-import { isApp, isDiy } from "../core/types.js";
+import { isGrid, isDiy } from "../core/types.js";
 import type { AzureAsk, AzureState, Layout, OfferedVoice, Settings, VoiceList,
   WantedSettings } from "../core/types.js";
 import * as obf from "../data/obf.js";
@@ -1342,7 +1342,7 @@ async function drawnForKey(blob: Blob): Promise<Uint8Array<ArrayBuffer> | null> 
  */
 export async function exportVocabulary(name: string): Promise<{ blob: Blob; missing: number }> {
   const layout = (await store.readLayout()).layout;
-  if (!layout || !isApp(layout)) {
+  if (!layout || !isGrid(layout)) {
     throw new metatalk.MetaTalkRefused("not-from-metatalk", "this is not a tablet Sammlung");
   }
   const written = await metatalk.writeVocabulary(layout, name, async (reference) => {

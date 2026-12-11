@@ -3,7 +3,7 @@ import { app } from "../../src/editor-app/editor.js";
 import { asksForHome, homeSymbol } from "../../src/shell/homekey.js";
 import { setActiveSource } from "../../src/data/symbols.js";
 import { buildAppPackage, type PackageInput } from "../../src/data/app_package.js";
-import { isApp } from "../../src/core/types.js";
+import { isGrid } from "../../src/core/types.js";
 import type { AppLayout, CollectionRef } from "../../src/core/types.js";
 
 /* What a new tablet Sammlung is handed, and what becomes of it on export.
@@ -27,7 +27,7 @@ import type { AppLayout, CollectionRef } from "../../src/core/types.js";
 
 const blank = (grid?: { rows: number; columns: number }): AppLayout => {
   const made = app.blank(grid);
-  if (!isApp(made)) throw new Error("the tablet editor made something else");
+  if (!isGrid(made)) throw new Error("the tablet editor made something else");
   return made;
 };
 
