@@ -1,4 +1,5 @@
 import type { DiyLayout, Layout } from "../../src/core/types.js";
+import { isDiy } from "../../src/core/types.js";
 
 /** A Layout this test already knows is a five-key one, narrowed by asking.
  *
@@ -21,8 +22,8 @@ import type { DiyLayout, Layout } from "../../src/core/types.js";
  */
 export function diy(layout: Layout | undefined | null): DiyLayout {
   if (!layout) throw new Error("expected a Sammlung, and there was none");
-  if (layout.target === "app") {
-    throw new Error("expected a five-key Sammlung, and this one is a tablet board");
+  if (!isDiy(layout)) {
+    throw new Error("expected a five-key Sammlung, and this one is a Raster");
   }
   return layout;
 }

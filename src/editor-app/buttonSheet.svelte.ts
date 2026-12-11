@@ -29,6 +29,7 @@
  * the draft, the four questions the rows ask, and what Fertig writes.
  */
 import type { Act, AppButton } from "../core/types.js";
+import { offers } from "../core/targets.js";
 import { LANG, WORD_CLASSES } from "../core/boot.js";
 import { t } from "../core/texts.js";
 /* The sheet is the shell's now, and the whole of what this file hands it is a
@@ -138,6 +139,9 @@ export interface ButtonSheet {
   /** Whether the sheet asks for a key's colour, which only a Sammlung read
    *  from MetaTalk does. */
   readonly colors: boolean;
+  /** Whether the sheet asks for a Wortart: only where the Ziel's file carries
+   *  one (core/targets.ts). */
+  readonly wordClasses: boolean;
   /** Choosing one - KeyColors.svelte's answer. */
   pickColor(value: string): void;
   /** The sentence under the act dropdown, which is the chosen option's own. */
@@ -339,7 +343,8 @@ function openButtonSheet(held: AppButton | null, at: [number, number]): Promise<
 
   const sheet: ButtonSheet = {
     draft, does, targets, classes,
-    colors: !!layout.metatalk,
+    colors: offers(layout).keyColor,
+    wordClasses: offers(layout).wordClasses,
     pickColor(value: string) {
       draft.keyColor = value;
       colorChosen = true;
@@ -401,7 +406,7 @@ function openButtonSheet(held: AppButton | null, at: [number, number]): Promise<
     // written before this field existed.
     if (done.negated) target.negated = true;
     else delete target.negated;
-    const color = !colorChosen && !done.keyColor && layout.metatalk && done.act.kind === "goto"
+    const color = !colorChosen && !done.keyColor && offers(layout).keyColor && done.act.kind === "goto"
       ? KEY_COLORS[0].hex : done.keyColor;
     // Absent rather than empty, for the same reason as negated.
     if (color) target.keyColor = color;
@@ -437,7 +442,8 @@ function openButtonSheet(held: AppButton | null, at: [number, number]): Promise<
           sheet.typedLabel(word);
         }
       },
-      onNegate: (negated) => { draft.negated = negated; },
+      // Offered only where the Ziel's file draws the cross (core/targets.ts).
+      ...(offers(layout).negation ? { onNegate: (negated: boolean) => { draft.negated = negated; } } : {}),
     },
     rows: ButtonRows,
     state: sheet,

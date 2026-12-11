@@ -68,7 +68,7 @@ import type { CollectionList, CollectionRef, HeldLayout, Layout, SaveResult, Set
 import { touched } from "./changed.js";
 import { adopt, adopted, isStale, isStore, pushKind, readKind } from "./folder.js";
 import { later, migrate, MISSING_STEP, type OldDB, type OldTx } from "./migrations.js";
-import { bringTextForward } from "./upgrade.js";
+import { bringTextForward, fileLayout } from "./upgrade.js";
 import { cacheStore, type CacheStore } from "@lautstark/stimmquelle/browser";
 import { type Dump } from "./rescue.js";
 
@@ -151,7 +151,7 @@ const DB_NAME = "vorlaut";
  * cache moved to a database of its own, stimmquelle's cacheStore() - see the
  * end of this file. Its recordings do not cross; they are spoken again.
  */
-const DB_VERSION = 7;
+const DB_VERSION = 8;
 
 /** One Sammlung's layout, as it is stored: the bytes and the stamp over them.
  *  The id is in the record rather than only in the key, because the store has
@@ -1035,7 +1035,7 @@ export async function replaceCollections(incoming: IncomingCollection[],
 export async function readLayoutOf(id: string): Promise<Layout | null> {
   const db = await open();
   const held = await db.get(LAYOUTS, id);
-  return held ? JSON.parse(held.text) : null;
+  return held ? fileLayout(JSON.parse(held.text)) : null;
 }
 
 export async function readLayout(): Promise<HeldLayout> {
@@ -1047,7 +1047,10 @@ export async function readLayout(): Promise<HeldLayout> {
   await tx.done;
 
   if (!held) return { layout: null, version: EMPTY };
-  return { layout: JSON.parse(held.text), version: held.version };
+  // Brought forward on the way out as well as by the step to 8: a folder
+  // pulled after the upgrade can hand back a copy written before it, and the
+  // page must not mount the wrong editor for the one read in between.
+  return { layout: fileLayout(JSON.parse(held.text)), version: held.version };
 }
 
 /** Write, unless somebody else wrote first.

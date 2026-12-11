@@ -121,7 +121,7 @@ export function start(): void {
   // layout and core/editor.ts's showEditorFor() has mounted the half that
   // layout needs.
   useEditors({
-    diy: {
+    five: {
       editor: diy,
       mount: () => { showBoard(DiyBoard); },
       // Nothing, and it used to be three. wireRelease() bound the transfer
@@ -135,7 +135,7 @@ export function start(): void {
       // function, so that the fact lives at the seam that asks for it.
       wire: () => {},
     },
-    app: {
+    grid: {
       editor: app,
       mount: () => { showBoard(AppBoard); },
       wire: wireApp,

@@ -6,6 +6,10 @@ import {
   writeVocabulary,
 } from "../../src/data/metatalk.js";
 import type { AppButton, AppLayout } from "../../src/core/types.js";
+import { shapeOf } from "../../src/core/types.js";
+import { TARGETS } from "../../src/core/targets.js";
+import { bringForward } from "../../src/data/upgrade.js";
+import { buildAppPackage, packageBytes } from "../../src/data/app_package.js";
 
 /* MetaTalk vocabularies in and out.
  *
@@ -480,5 +484,64 @@ describe("METACOM names, which the talker spells in lower case", () => {
     expect(buttonOn(layout, FOOD, "traurig").symbol).toBe("metacom:traurigFB");
     const key = (await written(layout, pictureBytes)).page(FOOD)[11];
     expect(key).toEqual({ ...pages[FOOD].keys[11], picName: "traurigfb" });
+  });
+});
+
+/* adr/0028: MetaTalk is a Ziel of its own. The move is one field, and the
+ * promise that goes with it is that nothing a device reads changes - the
+ * .mt40 and the vorlaut-App package come out byte for byte as they did when a
+ * MetaTalk Sammlung was an "app" one with records beside it. */
+describe("MetaTalk as the third Ziel", () => {
+  it("reads as one", async () => {
+    const { layout } = await read();
+    expect(layout.target).toBe("metatalk");
+  });
+
+  it("is moved there from the old shape, and nothing else is", async () => {
+    const { layout } = await read();
+    const old = { ...structuredClone(layout), target: "app" as const };
+    expect(bringForward(old)).toBe(true);
+    expect(old).toEqual(layout);
+    expect(bringForward(old)).toBe(false);
+    const tablet = { ...structuredClone(layout), target: "app" as const, metatalk: undefined };
+    delete tablet.metatalk;
+    expect(bringForward(tablet)).toBe(false);
+    expect(tablet.target).toBe("app");
+  });
+
+  it("writes the same .mt40 as before the move", async () => {
+    const { layout, pictureBytes } = await read();
+    const before = await written({ ...structuredClone(layout), target: "app" }, pictureBytes);
+    const after = await written(layout, pictureBytes);
+    expect([...after.members.keys()]).toEqual([...before.members.keys()]);
+    for (const [name, bytes] of after.members) expect(bytes, name).toEqual(before.members.get(name));
+  });
+
+  it("writes the same vorlaut-App package as before the move", async () => {
+    const { layout } = await read();
+    const input = (one: AppLayout) => ({
+      collection: { id: "c", name: "Probe", updatedAt: 0 }, layout: one,
+      images: new Map(), sounds: new Map(), voice: "",
+    });
+    const before = await packageBytes(buildAppPackage(input({ ...structuredClone(layout), target: "app" })));
+    const after = await packageBytes(buildAppPackage(input(layout)));
+    expect(after).toEqual(before);
+  });
+
+  it("never writes a page's button from column one over another key", async () => {
+    const { layout, pictureBytes } = await read();
+    const clean = (await written(layout, pictureBytes)).page(MAIN);
+    const main = layout.pages.find((one) => one.name === "_MAIN")!;
+    main.buttons.push(buttonOn(layout, MAIN, main.buttons[0]!.label) && {
+      ...main.buttons[0]!, id: "STRAY", row: 1, col: 0, label: "stray",
+    });
+    expect((await written(layout, pictureBytes)).page(MAIN)).toEqual(clean);
+  });
+
+  it("is the one Ziel whose Raster is fixed and whose keys have a colour", () => {
+    expect(TARGETS.metatalk).toMatchObject({ shape: "grid", rasterChanges: false, keyColor: true, press: false });
+    for (const [target, facts] of Object.entries(TARGETS)) {
+      expect(facts.shape, target).toBe(shapeOf(target as keyof typeof TARGETS));
+    }
   });
 });

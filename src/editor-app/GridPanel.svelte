@@ -38,6 +38,7 @@
   import type { AppLayout, GridSize } from "../core/types.js";
   import { outside, resize, shareFirstColumn, shared, spreadFirstColumn } from "./pages.js";
   import { board, commit, wordColor } from "./standing.svelte.js";
+  import { offers } from "../core/targets.js";
 
   /* No `const layout = $derived(board())` here, though it reads naturally and
      this panel had one. board() is the same object before and after every edit,
@@ -125,6 +126,12 @@
     : t("ui.app_grid_apply"));
 </script>
 
+<!-- What the Ziel lets change (core/targets.ts). A MetaTalk vocabulary owns
+     its grid and its favourites column, and its file carries no word colour,
+     so for it this panel only says so - an offer here would be one the export
+     then refuses, or one it silently drops. -->
+{#if !offers(board()).rasterChanges}<p class="note">{t("ui.app_grid_fixed_note")}</p>{/if}
+{#if offers(board()).rasterChanges}
 <p class="note">{t("ui.app_grid_all_pages")}</p>
 <Sizes chosen={size} onPick={(picked) => { size = picked; }} />
 
@@ -132,7 +139,9 @@
      choice is still open rather than after it. It names the number, because the
      buttons that would go may be on a page nobody is looking at. -->
 {#if trial.lost}<div class="notice bad">{t(trial.lost === 1 ? "ui.app_grid_shrink_ask_one" : "ui.app_grid_shrink_ask", { n: trial.lost, rows: size.rows, cols: size.columns })}</div>{/if}
+{/if}
 
+{#if offers(board()).wordClasses}
 <hr class="cardrule" />
 <span class="lbl">{t("ui.app_word_color")}</span>
 <!-- Three alternatives, drawn the way the button sheet draws its four: one
@@ -140,6 +149,8 @@
      than only by the colour it is drawn in. -->
 <div class="opts" role="radiogroup" aria-label={t("ui.app_word_color")}>{#each ["fill", "border", "off"] as const as one (one)}<label class="opts__opt"><input type="radio" name="appWordColor" value={one} checked={one === colour} onchange={(e) => { if (e.currentTarget.checked) colour = one; }} /><b>{t(one === "fill" ? "ui.app_word_color_fill" : one === "border" ? "ui.app_word_color_border" : "ui.app_word_color_off")}</b><small>{t(one === "fill" ? "ui.app_word_color_fill_note" : one === "border" ? "ui.app_word_color_border_note" : "ui.app_word_color_off_note")}</small></label>{/each}</div>
 
+{/if}
+{#if offers(board()).rasterChanges}
 <hr class="cardrule" />
 <span class="lbl">{t("ui.app_first_column")}</span>
 <!-- Two switches rather than one, and the second is only about drawing.
@@ -167,6 +178,7 @@
      page, which is what the export has been doing with it all along, so every
      page keeps exactly the buttons it was drawn with. -->
 {#if !column && shared(board())}<div class="notice">{t("ui.app_first_column_spread")}</div>{/if}
+{/if}
 
 <!-- The foot of the panel, and drawn as one. One press applies everything above
      it - the size, how a word class is worn, and whether the first column
@@ -174,4 +186,6 @@
      control happens to sit directly over it. A rule across the panel and the
      button at the far end says "this is the end of the panel", which is the same
      shape the sheet's own foot uses one level up. -->
+{#if offers(board()).rasterChanges || offers(board()).wordClasses}
 <div class="row row--apply"><button type="button" class={trial.lost || trial.dropped ? "btn destructive filled" : "btn primary"} onclick={apply}>{go}</button></div>
+{/if}

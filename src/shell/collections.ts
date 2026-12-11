@@ -54,7 +54,7 @@ import { openCollectionSettings } from "./voices.svelte.js";
 import { state } from "../core/state.js";
 import { load, saveNow } from "../core/save.js";
 import { t } from "../core/texts.js";
-import { isApp } from "../core/types.js";
+import { isGrid } from "../core/types.js";
 import type { Layout } from "../core/types.js";
 import { chooseExport } from "./collectionExport.js";
 import { defaultName, held, nameOf, usePaint } from "./openCollection.js";
@@ -109,13 +109,14 @@ export async function writeName(typed: string): Promise<void> {
  * second column cost a third of the name on exactly the names §1.5 mints
  * unaided.
  *
- * isApp rather than a bare target check, for the reason types.ts gives: "diy"
+ * isGrid rather than a bare target check, for the reason types.ts gives: "diy"
  * is written on nothing saved before there were two editors. */
 function rowSubtitle(layout: Layout): string {
-  return isApp(layout)
-    ? t("ui.collection_row_app",
-        { rows: layout.grid.rows, columns: layout.grid.columns })
-    : t("ui.collection_row_diy");
+  if (!isGrid(layout)) return t("ui.collection_row_diy");
+  const size = { rows: layout.grid.rows, columns: layout.grid.columns };
+  return layout.target === "metatalk"
+    ? t("ui.collection_row_metatalk", size)
+    : t("ui.collection_row_app", size);
 }
 
 /** What each row's second line and count last worked out to, by Sammlung.
@@ -164,7 +165,7 @@ function readOpen(): void {
  * a decision rather than an oversight.
  */
 function rowCount(layout: Layout): number {
-  return isApp(layout) ? layout.pages.length : editorOf(layout).count(layout);
+  return isGrid(layout) ? layout.pages.length : editorOf(layout).count(layout);
 }
 
 /** The sidebar and the work head, from whatever the store last said. */

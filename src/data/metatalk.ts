@@ -336,7 +336,7 @@ export function readVocabulary(members: Members, library?: LibraryName): ReadVoc
   const vocabRest = { ...vocab };
   delete vocabRest.pageInfoArray;
   const layout: AppLayout = {
-    target: "app",
+    target: "metatalk",
     ...(text(vocabInfo.lang) ? { language: text(vocabInfo.lang) } : {}),
     // Every picName is a METACOM file name: MetaTalk draws from METACOM.
     symbolSource: "metacom",
@@ -612,8 +612,11 @@ export async function writeVocabulary(layout: AppLayout, name: string,
       id, name: names.get(one.id)!,
     };
     infos.push(await writePage(info, one.metatalk?.fields ?? {}, () =>
+      // Column one is MetaTalk's favourites, never a page's own: a page button
+      // standing there has no cell on this page, and the index below would
+      // otherwise land it on the last key of the row above.
       keyArray(one.buttons, one.metatalk, perPage,
-               (button) => button.row * (grid.columns - 1) + button.col - 1,
+               (button) => button.col < 1 ? -1 : button.row * (grid.columns - 1) + button.col - 1,
                at, `${folder}Page_${id}/`, media)));
   }
 

@@ -20,6 +20,7 @@
   import { saveSoon } from "../core/save.js";
   import { askDelete } from "./pageHead.js";
   import { at, board, commit, page, render } from "./standing.svelte.js";
+  import { offers } from "../core/targets.js";
 
   let { found }: { found: Set<string> } = $props();
 
@@ -81,4 +82,4 @@
   }
 </script>
 
-<div class="pagehead"><span class="pagehead__home" id="appPageHome" hidden={!isHome} title={t("ui.app_page_home")}>⌂</span><TitleField id="appPageName" class="pagehead__name" label={t("ui.app_page_name")} placeholder={t("ui.app_page_n", { n: position })} value={named} select={false} write={written} oninput={(e) => typed(e.currentTarget.value)} {caret} /><span class="pagehead__warn" id="appPageWarn" hidden={reachableHere} title={t("ui.app_page_unreachable")}>⚠</span><button class="pagehead__act" id="appPageStart" type="button" hidden={isHome} onclick={() => { board().home = page().id; commit(); }}>{t("ui.app_page_home_set")}</button><button class="pagehead__del" id="appPageDelete" type="button" onclick={() => { void askDelete(page()); }}>{t("ui.app_page_delete")}</button></div>
+<div class="pagehead"><span class="pagehead__home" id="appPageHome" hidden={!isHome} title={t("ui.app_page_home")}>⌂</span><TitleField id="appPageName" class="pagehead__name" label={t("ui.app_page_name")} placeholder={t("ui.app_page_n", { n: position })} value={named} select={false} write={written} oninput={(e) => typed(e.currentTarget.value)} {caret} /><span class="pagehead__warn" id="appPageWarn" hidden={reachableHere} title={t("ui.app_page_unreachable")}>⚠</span><button class="pagehead__act" id="appPageStart" type="button" hidden={isHome || !offers(board()).choosesHome} onclick={() => { board().home = page().id; commit(); }}>{t("ui.app_page_home_set")}</button><button class="pagehead__del" id="appPageDelete" type="button" onclick={() => { void askDelete(page()); }}>{t("ui.app_page_delete")}</button></div>

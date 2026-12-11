@@ -155,3 +155,29 @@ test("a talker's lower-case names are drawn from the folder's files, and go back
   const keys = JSON.parse(new TextDecoder().decode(members.get(`${dir}Page_${PAGES.main}/Page.json`)!)).keyArray;
   expect(keys.slice(0, 2).map((key: { picName: string }) => key.picName)).toEqual(["daistfb", "heizungsw"]);
 });
+
+/* adr/0028: a MetaTalk Sammlung is offered only what its .mt40 carries. No
+ * Bedienung, which the vorlaut-App alone reads; no grid size or first
+ * column, which the vocabulary owns; a Stimme that says it is only for
+ * listening here; and no "Zur Startseite machen". */
+test("a MetaTalk Sammlung offers only what MetaTalk reads", async ({ page }) => {
+  page.on("pageerror", (error) => { throw error; });
+  await page.goto("./");
+  const file = test.info().outputPath("Fotos.4x7.mt40");
+  writeFileSync(file, await vocabulary());
+  await page.locator("#boardFile").setInputFiles(file);
+  await expect(page.locator("#appGrid .cell")).toHaveCount(28);
+  await expect(page.locator(".collections__sub", { hasText: "MetaTalk" }))
+    .toHaveText(label("ui.collection_row_metatalk", { rows: 4, columns: 7 }));
+
+  await openCollectionSettings(page);
+  await expect(page.locator("#collectionAccessPanel")).toHaveCount(0);
+  await expect(page.locator("#collectionEditorState")).toContainText("MetaTalk");
+  await openPanel(page, "#collectionEditorPanel");
+  await expect(page.locator("#collectionEditorPanel p.note")).toHaveText(label("ui.app_grid_fixed_note"));
+  await expect(page.locator("#collectionEditorPanel .row--apply")).toHaveCount(0);
+  await expect(page.locator("#voicePanel > summary .section")).toHaveText(label("ui.voice_preview"));
+  await page.locator("#collectionSheetClose").click();
+
+  await expect(page.locator("#appPageStart")).toBeHidden();
+});

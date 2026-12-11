@@ -54,10 +54,11 @@
     chooseCollectionLanguage, chooseSymbolSource, chooseVoice,
     chosenVoiceName, closeCollectionSettings,
     collectionEpoch, collectionLanguageCode, collectionLanguageName, collectionSheetOpen,
+    type SheetPanel,
     deviceLanguages, deviceLanguageShown, editorPanels, hearVoice,
     pickableVoices, reconnectSymbolFolder,
     symbolSourceChosen, symbolSourceSleeping, tickedVoice, voiceEmpty,
-    voiceHint, voiceListShown, voiceNotes, voiceState, haveVoices,
+    voiceHint, voiceIsPreview, voiceListShown, voiceNotes, voiceState, haveVoices,
   } from "./voices.svelte.js";
   import { metacomOffered } from "./settings.svelte.js";
   import { LANG } from "../core/boot.js";
@@ -75,10 +76,22 @@
     return LANG === "en" ? "en" : "de";
   });
 
-  const panels = $derived(editorPanels());
+  /* Read again each time the sheet opens: whether a panel is there is a fact
+     about the Ziel (SheetPanel.shown), and the vorlaut-App and MetaTalk share
+     one editor, so going from one to the other hands over no new list.
+     The same array back while the same panels are shown: the arrival fold
+     below reads this list, and a fresh array on every commit re-ran it and
+     folded the panel somebody was choosing in. */
+  let lastPanels: SheetPanel[] = [];
+  const panels = $derived.by(() => {
+    collectionEpoch();
+    const next = editorPanels();
+    const same = next.length === lastPanels.length && next.every((one, at) => one === lastPanels[at]);
+    return same ? lastPanels : (lastPanels = next);
+  });
 
   /* Whether the talker's language panel is drawn, as an answer rather than a
-     call. deviceLanguageShown() is isApp(live()), and live() is the note that
+     call. deviceLanguageShown() is isGrid(live()), and live() is the note that
      the layout moved - so anything calling it directly is re-run by every
      commit() on the page, the press timings' and the grid's included. The
      fold below read it that way, and each of those commits put the first
@@ -251,7 +264,7 @@
   </Panel>
 
   <Panel bind:open={shown.voicePanel} id="voicePanel"
-         group="collection" stateId="voiceState" section={t("ui.voice")}
+         group="collection" stateId="voiceState" section={t(voiceIsPreview() ? "ui.voice_preview" : "ui.voice")}
          state={voiceState()} class="setting">
     <!-- The search field, the language pills and the rows, drawn by
          @lautstark/stimmquelle/svelte/VoicePicker so that all three programmes

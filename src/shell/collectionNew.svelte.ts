@@ -11,7 +11,7 @@ import * as symbols from "../data/symbols.js";
 import { load, saveNow } from "../core/save.js";
 import { t } from "../core/texts.js";
 import { GRID, LANG, LANGUAGE_NAMES, LANGUAGES } from "../core/boot.js";
-import { isApp } from "../core/types.js";
+import { isGrid } from "../core/types.js";
 import type { GridSize, Layout, Target } from "../core/types.js";
 import { defaultName, held, repaint } from "./openCollection.js";
 import { askName } from "./nameField.svelte.js";
@@ -193,7 +193,7 @@ function askTarget(): Promise<Made | null> {
  * one press from being given a picture by hand.
  */
 async function keepHomeSymbol(made: Layout, id: string): Promise<void> {
-  if (!isApp(made)) return;
+  if (!isGrid(made)) return;
   const source = homeSymbolSource();
   const wanted = (made.firstColumn ?? [])
     .some((one) => one.symbol === homeSymbol(source));

@@ -11,6 +11,7 @@ import type { AppLayout } from "../core/types.js";
 
 import { t } from "../shell/live.svelte.js";
 import { board } from "./standing.svelte.js";
+import { offers } from "../core/targets.js";
 import type { SheetPanel } from "../shell/voices.svelte.js";
 import GridPanel from "./GridPanel.svelte";
 import AccessPanel from "./AccessPanel.svelte";
@@ -79,7 +80,9 @@ export const sheetPanels = (): SheetPanel[] => [
        there is no pending anything. Which size is picked is said where it is
        picked, by the pressed option, and what pressing the button would cost is
        said by the notices between the two. */
-    state: () => `${board().grid.rows} × ${board().grid.columns}`,
+    state: () => offers(board()).rasterChanges
+      ? `${board().grid.rows} × ${board().grid.columns}`
+      : t("ui.app_grid_fixed_state", { rows: board().grid.rows, cols: board().grid.columns }),
     body: GridPanel,
   },
   {
@@ -97,5 +100,7 @@ export const sheetPanels = (): SheetPanel[] => [
                                   release: layout.releaseTimeMs ?? 0 });
     },
     body: AccessPanel,
+    // The vorlaut-App reads the press timings and nothing else does.
+    shown: () => offers(board()).press,
   },
 ];

@@ -1,6 +1,6 @@
 # ADR 0028 — MetaTalk is a third Ziel, and the Form follows from the Ziel
 
-**Status:** proposed · **Date:** 2026-12-11 · **Applies to:**
+**Status:** built · **Date:** 2026-12-11 · **Applies to:**
 [`src/core/types.ts`](../src/core/types.ts), [`src/core/editor.ts`](../src/core/editor.ts),
 [`src/data/migrations.ts`](../src/data/migrations.ts), [`src/data/metatalk.ts`](../src/data/metatalk.ts),
 [`src/shell/`](../src/shell/), and every reader of `isApp` / `layout.metatalk`
@@ -33,7 +33,7 @@ is twenty places that each have to remember MetaTalk exists.
 
 ## Decision
 
-**The Ziel is stored and required.** `target: "diy" | "app" | "metatalk"`.
+**The Ziel is stored.** `target: "diy" | "app" | "metatalk"`.
 It is chosen when the Sammlung is made, or by the file it was imported from,
 and it never changes.
 
@@ -41,7 +41,7 @@ and it never changes.
 `diy` and `"grid"` for `app` and `metatalk`. The editor registry in
 `core/editor.ts` is keyed by Form, so both Raster Ziele open the same editor.
 
-**One table says what each Ziel offers.** `TARGETS[target]` lists:
+**One table says what each Ziel offers.** `TARGETS[target]` in `core/targets.ts` lists:
 
 - its Einstellungen panels;
 - its Taste fields;
@@ -55,8 +55,13 @@ A fourth Ziel is a new row, not a new search through the code.
 **A migration step sets the Ziel on every stored Sammlung**
 ([ADR 0023](0023-a-step-may-rewrite-a-layout-and-leaves-the-stamp.md)):
 
-- an absent `target` becomes `"diy"`;
-- an `"app"` with a `metatalk` record becomes `"metatalk"`.
+- an `"app"` with a `metatalk` record becomes `"metatalk"`;
+- nothing else moves. An absent `target` still reads as `"diy"`, so no
+  DIY-Talker Sammlung is rewritten at all.
+
+The same transform runs when a layout is read (`data/store.ts`) and when a
+Sicherung comes in, so a copy pulled from the folder after the step reads
+right too.
 
 The `.mt40` importer writes `"metatalk"` from then on. A Sicherung coming in
 runs through the same step.
@@ -84,9 +89,8 @@ there is no second reader of `layout.json` to protect.
 
 ## Consequences
 
-- `AppLayout` splits into a Raster base with two members. The `metatalk`
-  member requires its `metatalk` record, so the writer's `not-from-metatalk`
-  refusal can no longer happen and goes.
+- `AppLayout.target` widens to `"app" | "metatalk"` rather than splitting
+  the type; `isMetaTalk()` is the guard that also promises the records.
 - `isApp` splits into `isGrid` (Form) and comparisons on `target` (Ziel).
   Each reader decides which of the two it meant. Most meant the Form.
 - The Raster panel shows a MetaTalk Raster without offering to change it,
