@@ -289,13 +289,14 @@
     <div class="hint" id="voiceHint">{voiceHint()}</div>
   </Panel>
 
-  <!-- The delete, last and on its own, the way the mockup agreed for
-       adr/0028 had it: the gear in the work head is the only door to this
-       Sammlung's settings, so its end is here too. The sheet goes first, so
-       the question that names what goes is not stacked on top of it. -->
-  <div class="setting setting--danger" id="collectionDeleteRow">
-    <span>{t("ui.collection_delete")}</span>
+  <!-- The delete, last and on its own: the gear in the work head is the only
+       door to this Sammlung's settings, so its end is here too. Drawn the
+       family's way - design's components.css makes destructive a colour on a
+       quiet button, labelled with the act, and keeps fill and frame for the
+       confirming question. The sheet goes first, so that question is not
+       stacked on top of it. -->
+  <div class="setting--danger" id="collectionDeleteRow">
     <button type="button" class="btn sm destructive" id="collectionDelete"
-            onclick={() => { closeCollectionSettings(); void remove(); }}>{t("ui.collection_delete_go")}</button>
+            onclick={() => { closeCollectionSettings(); void remove(); }}>{t("ui.collection_delete")}</button>
   </div>
 </Sheet>

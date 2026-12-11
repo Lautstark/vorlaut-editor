@@ -683,15 +683,12 @@ dialog.sheet > .head, dialog.sheet > .foot { flex: none; }
    that loses, which is worse than no declaration: it would read as the answer.
    It is budgeted in §6.2 and is in four baselines. */
 .setting { display: flex; flex-direction: column; gap: 6px; }
-/* The Sammlung's delete at the foot of its settings sheet: one line, the
-   name of the act and its button, set off from the panels above by a
-   hairline in the danger colour (adr/0028). */
-.setting--danger {
-  flex-direction: row; align-items: center; justify-content: space-between;
-  margin: 16px 16px 8px; padding: 8px 8px 8px 14px;
-  border: 1px solid var(--danger-soft); border-radius: var(--radius-sm, 8px);
-  font-size: 14px;
-}
+/* The Sammlung's delete at the foot of its settings sheet: one quiet button
+   in the danger colour, named for the act (adr/0028). */
+.setting--danger { padding: 14px 0 2px; }
+/* Its word flush with the panel headings above it: theirs sit in by the
+   summary's padding, the button's by its own 11px. */
+.setting--danger .btn { margin-left: 4px; }
 /* The press that applies the whole panel, drawn as the panel's foot.
  *
  * It sat directly under the last control above it - the first column's second
@@ -905,11 +902,6 @@ dl.transfer dd { margin: 0; font-size: 14px; }
 }
 .pagehead__name:hover { background: var(--surface-2); }
 .pagehead__name:focus { outline: 2px solid var(--accent); outline-offset: 0; }
-/* The page's ⋯, at the right end of its head: what can be done to this page, behind
-   one quiet glyph rather than as a row of words (PageHead.svelte). The
-   delete is inside it now, and its question still counts what leads here -
-   see askDelete(). */
-.pagehead .menu-anchor { flex: none; margin-left: auto; }
 
 /* One line of numbers, each of which unfolds. A sentence, not a toolbar: the
    separator is a middot and nothing here has a fill, because a row of boxes
@@ -920,6 +912,10 @@ dl.transfer dd { margin: 0; font-size: 14px; }
   font-size: 12.5px; color: var(--text-faint);
   font-variant-numeric: tabular-nums;
 }
+/* The page's ⋯ at the far end of the same line (PageMenu.svelte): what can
+   be done to this page, behind one quiet glyph rather than as a row of words.
+   Pulled up by its own padding so the line keeps the height of its text. */
+.facts > .menu-anchor { margin: -6px 0 -6px auto; }
 .facts__dot { color: var(--line); }
 .facts__plain { padding: 3px 2px; }
 .facts__one {

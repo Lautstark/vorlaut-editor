@@ -1,6 +1,6 @@
 /* --- The page: what its head and its facts line are drawn from ------------
  *
- * The drawing itself is editor-app/PageHead.svelte and editor-app/Facts.svelte.
+ * The drawing itself is editor-app/PageHead.svelte, Facts.svelte and PageMenu.svelte.
  * What is left here is the three questions those two ask that are about the
  * graph rather than about the screen - what leads to this page, what the
  * cheapest way to it is, and what the buttons on it do - and the question asked

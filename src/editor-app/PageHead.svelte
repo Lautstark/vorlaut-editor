@@ -1,6 +1,7 @@
 <script lang="ts">
   /**
-   * The page's own head: the name, and the two things that can be done to it.
+   * The page's own head: its name. What can be done to the page is the ⋯ at
+   * the end of the facts line under it - editor-app/PageMenu.svelte.
    *
    * **The name is the field that renames it.** shell/WorkHead.svelte settles
    * that for a Sammlung - "renaming a thing you are looking at should be typing
@@ -12,18 +13,13 @@
    * **The ⌂ appears only on the start page.** It is a mark for a state, not a
    * switch for one: on any other page it would be a house standing over a page
    * that is not the start page, which is the sort of thing a reader has to test
-   * by pressing. Getting there is an act, so it is an act - a quiet word at the
-   * right end, and only where it would do something.
+   * by pressing. Getting there is an act, so it is in the page's ⋯, and only
+   * where it would do something.
    */
   import TitleField from "@lautstark/design/svelte/TitleField";
   import { t } from "../shell/live.svelte.js";
   import { saveSoon } from "../core/save.js";
-  import { askDelete } from "./pageHead.js";
-  import { at, board, commit, page, render } from "./standing.svelte.js";
-  import { offers } from "../core/targets.js";
-  import Overflow from "@lautstark/design/svelte/Overflow";
-  import { chooseExport } from "../shell/collectionExport.svelte.js";
-  import type { AddItem } from "@lautstark/design/menu";
+  import { at, board, page, render } from "./standing.svelte.js";
 
   let { found }: { found: Set<string> } = $props();
 
@@ -83,23 +79,6 @@
   function written(value: string): void {
     page().name = value;
   }
-  /* What can be done to this page, behind one ⋯ rather than as buttons in a
-     row beside its name: two or three words in a row read as one more line of
-     the page, and the delete was the loudest of them. The same shape as the
-     Sammlung's ⋯ above (conventions.md §3.6) - acts first, the delete last.
-     "Zur Startseite machen" only where the Ziel lets the editor choose the
-     page a device opens on (core/targets.ts), and not on the page already
-     chosen. */
-  function pageMenu(add: AddItem): void {
-    if (!isHome && offers(board()).choosesHome) {
-      add(t("ui.app_page_home_set"), () => { board().home = page().id; commit(); });
-    }
-    // MetaTalk's Seitenpaket: the export sheet, with this page already ticked.
-    if (offers(board()).exportsPages) {
-      add(t("ui.app_page_export"), () => { chooseExport({ pages: [page().id] }); });
-    }
-    add(t("ui.app_page_delete"), () => { void askDelete(page()); }, { danger: true });
-  }
 </script>
 
-<div class="pagehead"><span class="pagehead__home" id="appPageHome" hidden={!isHome} title={t("ui.app_page_home")}>⌂</span><TitleField id="appPageName" class="pagehead__name" label={t("ui.app_page_name")} placeholder={t("ui.app_page_n", { n: position })} value={named} select={false} write={written} oninput={(e) => typed(e.currentTarget.value)} {caret} /><span class="pagehead__warn" id="appPageWarn" hidden={reachableHere} title={t("ui.app_page_unreachable")}>⚠</span><Overflow id="appPageMenu" label={t("ui.app_page_menu")} build={pageMenu} /></div>
+<div class="pagehead"><span class="pagehead__home" id="appPageHome" hidden={!isHome} title={t("ui.app_page_home")}>⌂</span><TitleField id="appPageName" class="pagehead__name" label={t("ui.app_page_name")} placeholder={t("ui.app_page_n", { n: position })} value={named} select={false} write={written} oninput={(e) => typed(e.currentTarget.value)} {caret} /><span class="pagehead__warn" id="appPageWarn" hidden={reachableHere} title={t("ui.app_page_unreachable")}>⚠</span></div>

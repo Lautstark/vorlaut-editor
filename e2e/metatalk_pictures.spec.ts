@@ -243,4 +243,17 @@ test("one page leaves as a MetaTalk page package, from the page's own menu", asy
   await pickPageMenu(page, "ui.app_page_export");
   await asked.locator("#exportPages .export__chip.on").click();
   await expect(asked.locator("#exportLead")).toBeDisabled();
+
+  // "+ Seite" offers it back, and its list hangs from the button's left
+  // edge into the sheet - right-aligned, it ran out past the sheet's left
+  // edge and lost the start of every name.
+  await asked.getByRole("button", { name: label("ui.export_page_add") }).click();
+  const offered = page.locator('[role="menuitem"]', { hasText: "_MAIN" });
+  await expect(offered).toBeVisible();
+  const sheetBox = (await asked.boundingBox())!;
+  const menuBox = (await page.locator(".menu").filter({ has: offered }).boundingBox())!;
+  expect(menuBox.x).toBeGreaterThanOrEqual(sheetBox.x);
+  expect(menuBox.x + menuBox.width).toBeLessThanOrEqual(sheetBox.x + sheetBox.width);
+  await offered.click();
+  await expect(asked.locator("#exportPages .export__chip.on")).toHaveText(["✓ _MAIN"]);
 });

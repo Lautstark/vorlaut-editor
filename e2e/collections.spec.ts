@@ -322,9 +322,9 @@ test("the work head holds Exportieren and a gear, and the delete is in the setti
     await expect(page.locator("#collectionExport")).toHaveText(label("ui.collection_export_button"));
     await expect(page.locator("#collectionMenu")).toHaveCount(0);
     await openCollectionSettings(page);
-    const last = page.locator("#collectionSheet .setting").last();
-    await expect(last).toHaveAttribute("id", "collectionDeleteRow");
-    await expect(last.locator("#collectionDelete")).toHaveText(label("ui.collection_delete_go"));
+    await expect(page.locator("#collectionDeleteRow")).toBeVisible();
+    await expect(page.locator("#collectionDelete")).toHaveText(label("ui.collection_delete"));
+    expect(await page.locator("#collectionDeleteRow").evaluate((row) => row.nextElementSibling === null)).toBe(true);
   });
 
 /* One entry, the Sammlung's own export in front of it, and a dismissal that
