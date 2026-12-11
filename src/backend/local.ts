@@ -24,6 +24,7 @@ import type { Backup, StoredSymbol } from "../data/backup.js";
 import * as appPackage from "../data/app_package.js";
 import * as devicePackage from "../data/device_package.js";
 import * as metatalk from "../data/metatalk.js";
+import { isAppPackage, readAppPackage } from "../data/app_package_read.js";
 import { readZip, ZipUnreadable, zipBytes } from "../data/zip.js";
 import { toBase64 } from "../data/base64.js";
 import { bakeImage, bakeSound } from "../data/app_assets.js";
@@ -1218,6 +1219,8 @@ export async function importBoard(file): Promise<ReadFile> {
   } else {
     const vocabulary = await readVocabularyFile(bytes);
     if (vocabulary) return vocabulary;
+    const tablet = await readAppPackageFile(bytes);
+    if (tablet) return tablet;
   }
   return { layout: await obf.importObz(bytes, name), name: "", symbols: [] };
 }
@@ -1241,6 +1244,26 @@ async function readVocabularyFile(bytes: Uint8Array<ArrayBuffer>): Promise<ReadF
   // has it; with no folder connected yet every name stays as the talker wrote
   // it, and metacomImageByName() still finds the picture to draw.
   const read = metatalk.readVocabulary(members, symbols.metacomLibraryName);
+  return {
+    layout: read.layout,
+    name: read.name,
+    symbols: read.pictures.map(({ name, bytes: data }) => ({ name, data: toBase64(data) })),
+  };
+}
+
+/** A zip that is a vorlaut-App package, as a Raster Sammlung - or null for any
+ *  other zip. Asked after the MetaTalk question and before the talker's,
+ *  because the talker's reader takes every .obz it is handed and refuses this
+ *  one for having more than five keys on a page. See app_package_read.ts. */
+async function readAppPackageFile(bytes: Uint8Array<ArrayBuffer>): Promise<ReadFile | null> {
+  let members: Map<string, Uint8Array<ArrayBuffer>>;
+  try {
+    members = await readZip(bytes);
+  } catch {
+    return null;
+  }
+  if (!isAppPackage(members)) return null;
+  const read = readAppPackage(members);
   return {
     layout: read.layout,
     name: read.name,
