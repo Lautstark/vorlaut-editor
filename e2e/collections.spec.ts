@@ -4,7 +4,7 @@ import { unzip } from "./obz.js";
 import { GRID, LANGUAGES, TEXTS } from "../src/core/boot_data.js";
 import { expectSaid, put, within } from "./diy.js";
 import {
-  exportForTalker, openCollectionSettings, openPanel, pickFromMenu,
+  askDeleteCollection, exportForTalker, openCollectionSettings, openPanel,
 } from "./sheets.js";
 
 /* Several Sammlungen in one browser: making them, switching, copying, deleting.
@@ -313,30 +313,18 @@ test("the Sammlung's sheet asks each target what only it can answer",
     await expect(page.locator("#voicePanel")).toBeVisible();
   });
 
-/* What the ⋯ offers: what the Sammlung is set to, then its delete - for
- * every Ziel alike. The export is the button beside it, in the work head's
- * third slot (conventions.md §3.3, adr/0028), so it is asserted to be there
- * and not in here. */
-test("the ⋯ holds this Sammlung's settings and its delete, the export sits beside it",
+/* The work head: name, Exportieren, a gear - for every Ziel alike, as the
+ * mockup agreed for adr/0028 had it. The gear opens the Sammlung's settings,
+ * and its delete is the last thing in that sheet. No ⋯ is left. */
+test("the work head holds Exportieren and a gear, and the delete is in the settings",
   async ({ page }) => {
     await openCollection(page);
     await expect(page.locator("#collectionExport")).toHaveText(label("ui.collection_export_button"));
-    await page.locator("#collectionMenu").click();
-    const entries = page.locator('[role="menuitem"]');
-    await expect(entries).toHaveText([
-      label("ui.collection_settings"),
-      label("ui.collection_delete"),
-    ]);
-    await page.keyboard.press("Escape");
-
-    const asked = await askTarget(page, "app");
-    await asked.locator("button", { hasText: label("ui.collection_create") }).click();
-    await expect(page.locator("#collectionName")).toBeFocused();
-
-    await page.locator("#collectionMenu").click();
-    await expect(entries).toHaveText([
-      label("ui.collection_settings"), label("ui.collection_delete"),
-    ]);
+    await expect(page.locator("#collectionMenu")).toHaveCount(0);
+    await openCollectionSettings(page);
+    const last = page.locator("#collectionSheet .setting").last();
+    await expect(last).toHaveAttribute("id", "collectionDeleteRow");
+    await expect(last.locator("#collectionDelete")).toHaveText(label("ui.collection_delete_go"));
   });
 
 /* One entry, the Sammlung's own export in front of it, and a dismissal that
@@ -369,22 +357,24 @@ test("the export entry leads with the talker, and takes no for an answer",
 
     const choice = page.locator("dialog.sheet--choices");
     await expect(choice).toBeVisible();
-    const fold = choice.locator("details.panel");
+    const more = choice.locator(".export__more");
+    const fold = choice.locator("#exportOther");
 
-    // The device this Sammlung is for leads, with what the file becomes there,
-    // what the talker asks before it is written, and one button.
+    // The device this Sammlung is for leads, with what the talker asks before
+    // its file is written, and Speichern.
     await expect(choice.locator("#exportFor")).toHaveText(label("ui.collection_export_for_talker"));
-    await expect(choice.locator("#exportFor + .note")).toHaveText(label("ui.collection_export_for_talker_note"));
-    await expect(choice.locator(".export__options .lbl")).toHaveText(label("ui.talker_sleep"));
-    await expect(choice.locator('input[name="talkerSleep"][value="600"]')).toBeChecked();
-    await expect(choice.locator("#exportLead")).toHaveText(label("ui.export_go"));
+    await expect(choice.locator("#talkerSleepLabel")).toHaveText(label("ui.talker_sleep"));
+    await expect(choice.locator("#talkerSleep")).toHaveText(label("ui.talker_sleep_minutes", { n: 10 }));
+    await expect(choice.locator("#exportLead")).toHaveText(label("ui.package_save"));
+    await expect(choice.locator("#exportSend")).toHaveCount(0);
 
-    /* The app package, alone in the fold and still folded. The document
-       export was the second card in here and was dropped; what is asserted is
-       the count as well as the name, because a fold that quietly grew a second
-       card back would still pass a check that only looked for this one. */
-    expect(await fold.getAttribute("open")).toBeNull();
-    await fold.locator("> summary").click();
+    /* The app package, alone behind "In ein anderes Format" and still
+       closed. What is asserted is the count as well as the name, because a
+       fold that quietly grew a second card back would still pass a check that
+       only looked for this one. */
+    await expect(more).toHaveAttribute("aria-expanded", "false");
+    await expect(fold).toBeHidden();
+    await more.click();
     await expect(fold.locator("button.choice strong")).toHaveText([
       label("ui.collection_export_for_app"),
     ]);
@@ -463,7 +453,10 @@ test("how long the talker waits before it sleeps is asked in its export, and rea
     await openCollection(page);
     await page.locator("#collectionExport").click();
     const choice = page.locator("dialog.sheet--choices");
-    await choice.locator('input[name="talkerSleep"][value="1800"]').check();
+    await choice.locator("#talkerSleep").click();
+    await page.locator('[role="menuitemradio"], [role="menuitem"]',
+                       { hasText: label("ui.talker_sleep_minutes", { n: 30 }) }).click();
+    await expect(choice.locator("#talkerSleep")).toHaveText(label("ui.talker_sleep_minutes", { n: 30 }));
     await choice.getByRole("button", { name: label("ui.close") }).click();
 
     const download = await exportForTalker(page);
@@ -475,7 +468,7 @@ test("how long the talker waits before it sleeps is asked in its export, and rea
     expect(timeouts).toEqual([1800]);
 
     await page.locator("#collectionExport").click();
-    await expect(choice.locator('input[name="talkerSleep"][value="1800"]')).toBeChecked();
+    await expect(choice.locator("#talkerSleep")).toHaveText(label("ui.talker_sleep_minutes", { n: 30 }));
   });
 
 /* One scrolling area in the settings sheet, and only one.
@@ -757,8 +750,7 @@ test("deleting asks first, and a dismissed question deletes nothing", async ({ p
   const dialog = page.getByRole("dialog", { name: label("ui.collection_delete") });
 
   // Dismissed with the other button.
-  await page.locator("#collectionMenu").click();
-  await page.locator(".menu button", { hasText: label("ui.collection_delete") }).click();
+  await askDeleteCollection(page);
   await expect(dialog).toBeVisible();
   // It names the collection and says how much goes with it - the row in the list
   // shows a name only, so "delete this" alone does not say what is inside.
@@ -768,16 +760,14 @@ test("deleting asks first, and a dismissed question deletes nothing", async ({ p
   await expect(rows(page)).toHaveCount(2);
 
   // Dismissed with Escape, which is the way out that answers nothing at all.
-  await page.locator("#collectionMenu").click();
-  await page.locator(".menu button", { hasText: label("ui.collection_delete") }).click();
+  await askDeleteCollection(page);
   await expect(dialog).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(dialog).not.toBeVisible();
   await expect(rows(page)).toHaveCount(2);
 
   // And then answered.
-  await page.locator("#collectionMenu").click();
-  await page.locator(".menu button", { hasText: label("ui.collection_delete") }).click();
+  await askDeleteCollection(page);
   await dialog.locator(".foot button").last().click();
   await expect(dialog).not.toBeVisible();
   await expect(rows(page)).toHaveCount(1);
@@ -829,8 +819,7 @@ test("a host that closes the dialog without firing the event still answers",
     await newCollection(page, "Doomed");
     await expect(rows(page)).toHaveCount(2);
 
-    await page.locator("#collectionMenu").click();
-    await page.locator(".menu button", { hasText: label("ui.collection_delete") }).click();
+    await askDeleteCollection(page);
     const sheet = page.getByRole("dialog", { name: label("ui.collection_delete") });
     await sheet.waitFor();
     await sheet.locator(".foot button").last().click();
@@ -843,8 +832,7 @@ test("deleting the last collection leaves a fresh one rather than nothing", asyn
   await openCollection(page);
   await expect(rows(page)).toHaveCount(1);
 
-  await page.locator("#collectionMenu").click();
-  await page.locator(".menu button", { hasText: label("ui.collection_delete") }).click();
+  await askDeleteCollection(page);
   await page.getByRole("dialog", { name: label("ui.collection_delete") })
     .locator(".foot button").last().click();
 

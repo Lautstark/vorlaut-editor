@@ -1,4 +1,4 @@
-import { expect, test, type Locator, type Page } from "@playwright/test";
+import { expect, test, type Download, type Locator, type Page } from "@playwright/test";
 import { CHOSEN_VOICE } from "./sheets.js";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
@@ -7,7 +7,7 @@ import { LANGUAGES, TEXTS } from "../src/core/boot_data.js";
 import { checkPackage } from "../src/data/app_package.js";
 import { readPackage } from "./obz.js";
 import { openAzureForm, openCollectionSettings, openPanel, openSettings, openVoices,
-  pageMenuIs, pickPageMenu, savePackage } from "./sheets.js";
+  pageMenuIs, pickPageMenu } from "./sheets.js";
 
 /* A tablet Sammlung, built through the page and exported.
  *
@@ -86,11 +86,15 @@ async function openExport(page: Page): Promise<Locator> {
   return asked;
 }
 
-/** The whole-Sammlung act: the sheet, then its one button. */
-async function exportPackage(page: Page): Promise<void> {
+/** The whole-Sammlung act: the sheet, then Speichern, which writes the
+ *  package straight away and hands it over (adr/0028). */
+async function exportPackage(page: Page): Promise<Download> {
   const asked = await openExport(page);
-  await asked.locator("#exportLead").click();
-  await expect(asked).toBeHidden();
+  const [download] = await Promise.all([
+    page.waitForEvent("download", { timeout: 45_000 }),
+    asked.locator("#exportLead").click(),
+  ]);
+  return download;
 }
 
 const VOICES_LIST = /tts\.speech\.microsoft\.com\/cognitiveservices\/voices\/list/;
@@ -475,10 +479,7 @@ test("a tablet Sammlung leaves as a package, and it passes the spec's own checks
 
     // The one whole-Sammlung act for this target, in the work head beside the
     // name - conventions.md §3.3, and the reason the ⋯ does not offer it here.
-    await exportPackage(page);
-    const asked = sheet(page, "ui.package_title");
-    await expect(asked).toBeVisible();
-    const download = await savePackage(asked);
+    const download = await exportPackage(page);
 
     const path = await download.path();
     expect(path).toBeTruthy();
@@ -517,9 +518,7 @@ test("what a press does survives the round trip through the archive",
     await standIn(page);
     await build(page);
 
-    await exportPackage(page);
-    const asked = sheet(page, "ui.package_title");
-    const download = await savePackage(asked);
+    const download = await exportPackage(page);
     const { pkg } = readPackage(new Uint8Array(readFileSync((await download.path())!)));
 
     const start = pkg.boards.find((one) => one.id === "board-1")!;
@@ -641,9 +640,7 @@ test("a button puts its word in the sentence and leads onward in one press",
     await cells(page).nth(4).locator(".cell__play").click();
     expect((await said).postData() ?? "").toContain("ich will");
 
-    await exportPackage(page);
-    const asked = sheet(page, "ui.package_title");
-    const download = await savePackage(asked);
+    const download = await exportPackage(page);
     const { pkg } = readPackage(new Uint8Array(readFileSync((await download.path())!)));
     expect(checkPackage(pkg)).toEqual([]);
 
@@ -740,17 +737,17 @@ const size = (card: Locator, rows: number, columns: number) =>
  *  reads them (adr/0028). */
 async function openAccess(page: Page): Promise<Locator> {
   const asked = await openExport(page);
-  const card = asked.locator(".export__options");
-  await expect(card.locator(".lbl").first()).toHaveText(label("ui.app_press"));
+  const card = asked.locator(".export__opt", { has: page.locator("#appPressLabel") });
+  await expect(card.locator("#appPressLabel")).toHaveText(label("ui.app_press"));
   return card;
 }
 
-/** Writes the package from the export sheet and reads it back. */
+/** Writes the package from the open export sheet and reads it back. */
 async function writtenPackage(page: Page) {
-  await page.locator("#exportLead").click();
-  const asked = sheet(page, "ui.package_title");
-  await expect(asked).toBeVisible();
-  const download = await savePackage(asked);
+  const [download] = await Promise.all([
+    page.waitForEvent("download", { timeout: 45_000 }),
+    page.locator("#exportLead").click(),
+  ]);
   return readPackage(new Uint8Array(readFileSync((await download.path())!))).pkg;
 }
 
@@ -762,10 +759,7 @@ test("a press timing set in Bedienung reaches the package", async ({ page }) => 
   // A new Sammlung is at the first mode, which is what absent means in the
   // format too.
   await expect(card.locator('input[type="radio"][value="at_once"]')).toBeChecked();
-  /* By the name inside the option rather than by the option's own text: an
-   * option carries its explaining sentence too, so an anchored match on the
-   * whole label never fires. */
-  await card.locator("b").filter({ hasText: label("ui.app_press_held") }).click();
+  await card.locator('input[value="held"]').check();
   // The radio is drawn from the layout, so a checked one is a choice that took.
   await expect(card.locator('input[type="radio"][value="held"]')).toBeChecked();
 
@@ -795,7 +789,7 @@ test("the modes are the same three the tablet offers", async ({ page }) => {
     ["ui.app_press_held", 400, 800],
   ] as const) {
     const card = await openAccess(page);
-    await card.locator("b").filter({ hasText: label(key) }).click();
+    await card.getByRole("radio", { name: label(key) }).check();
     const pkg = await writtenPackage(page);
     expect(pkg.manifest.ext_lautstark_hold_time_ms).toBe(hold);
     expect(pkg.manifest.ext_lautstark_release_time_ms).toBe(release);
@@ -1804,10 +1798,7 @@ test("a crossed-out picture is its own picture in the package", async ({ page })
   await expect(cells(page).nth(2).locator(".cell__pic")).toBeVisible();
   await expect(cells(page).nth(2).locator(".cell__crossed .negate")).toBeVisible();
 
-  await exportPackage(page);
-  const asked = sheet(page, "ui.package_title");
-  await expect(asked).toBeVisible();
-  const download = await savePackage(asked);
+  const download = await exportPackage(page);
   const { pkg, members } = readPackage(
     new Uint8Array(readFileSync((await download.path())!)));
 
@@ -1960,10 +1951,7 @@ test("a Sammlung nobody has touched exports as the board it was handed",
      * happened, and nothing has been edited. createCollection() wrote the
      * Sammlung, and the export below reads what it wrote. */
 
-    await exportPackage(page);
-    const sending = sheet(page, "ui.package_title");
-    await expect(sending).toBeVisible();
-    const download = await savePackage(sending);
+    const download = await exportPackage(page);
     const { pkg } = readPackage(
       new Uint8Array(readFileSync((await download.path())!)));
 

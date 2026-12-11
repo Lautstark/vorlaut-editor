@@ -39,7 +39,7 @@ import { blankButton, blankPage } from "./pages.js";
 import { at, page, render } from "./standing.svelte.js";
 import { sheetPanels } from "./panels.svelte.js";
 import AccessPanel from "./AccessPanel.svelte";
-import { collectionExportOptions } from "../shell/collectionExport.js";
+import { collectionExportOptions } from "../shell/collectionExport.svelte.js";
 import PageList from "./PageList.svelte";
 
 /* --- Drawing, and the one hand-over that is left ------------------------- */

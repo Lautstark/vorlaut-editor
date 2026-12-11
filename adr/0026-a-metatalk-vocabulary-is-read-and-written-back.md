@@ -3,7 +3,7 @@
 **Status:** built · **Date:** 2026-11-30 · **Applies to:**
 [`src/data/metatalk.ts`](../src/data/metatalk.ts), [`src/data/zip.ts`](../src/data/zip.ts),
 [`src/core/types.ts`](../src/core/types.ts), [`src/backend/local.ts`](../src/backend/local.ts),
-[`src/shell/collectionExport.ts`](../src/shell/collectionExport.ts),
+[`src/shell/collectionExport.svelte.ts`](../src/shell/collectionExport.svelte.ts),
 [`src/editor-app/Cell.svelte`](../src/editor-app/Cell.svelte), [`src/editor-app/buttonSheet.svelte.ts`](../src/editor-app/buttonSheet.svelte.ts)
 
 ## Context

@@ -289,8 +289,6 @@ async function seed(page: import("@playwright/test").Page) {
 const sheetOf = (page: import("@playwright/test").Page) =>
   page.getByRole("dialog", { name: SPEAKS["ui.device_export_title"], exact: true });
 
-const footBtn = (page: import("@playwright/test").Page, key: string) =>
-  sheetOf(page).getByRole("button", { name: SPEAKS[key], exact: true });
 
 /**
  * Presses the export in the ⋯, confirms it, and hands back the file.
@@ -301,11 +299,10 @@ const footBtn = (page: import("@playwright/test").Page, key: string) =>
  * bytes rather than out of anything the page kept.
  */
 async function exportDevice(page: import("@playwright/test").Page) {
+  // Speichern in the export sheet starts the write at once (adr/0028).
+  const coming = page.waitForEvent("download");
   await pickExport(page, "talker");
   await expect(sheetOf(page)).toBeVisible();
-
-  const coming = page.waitForEvent("download");
-  await footBtn(page, "ui.device_export_go").click();
   /* Generously: five sentences through the stand-in chain, then a zip. */
   const download = await coming;
   const path = await download.path();

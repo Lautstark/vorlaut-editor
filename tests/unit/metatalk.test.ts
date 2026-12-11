@@ -3,7 +3,7 @@ import { readZip, ZipUnreadable, zipBytes, type ZipMember } from "../../src/data
 import {
   emptyColorAt, MetaTalkRefused, OWN_HOME, PACKAGE_INFO, readVocabulary,
   talkerPicName, vocabularyFileName,
-  writeVocabulary,
+  writePagePackage, writeVocabulary, pagePackageFileName,
 } from "../../src/data/metatalk.js";
 import type { AppButton, AppLayout } from "../../src/core/types.js";
 import { shapeOf } from "../../src/core/types.js";
@@ -543,5 +543,34 @@ describe("MetaTalk as the third Ziel", () => {
     for (const [target, facts] of Object.entries(TARGETS)) {
       expect(facts.shape, target).toBe(shapeOf(target as keyof typeof TARGETS));
     }
+  });
+});
+
+/* The Seitenpaket: one or more Seiten, for MetaTalk to add to the vocabulary
+ * open on the iPad. Shaped like Cidar's own page packages; where a key's own
+ * picture goes inside one is unproven until an iPad has imported it. */
+describe("a page package", () => {
+  it("holds the chosen pages, keyed exactly as the vocabulary has them", async () => {
+    const { layout, pictureBytes } = await read();
+    const food = layout.pages.find((one) => one.name === "Essen")!;
+    const whole = await written(layout, pictureBytes);
+    const out = await writePagePackage(layout, [food.id], pictureBytes);
+    const members = await readZip(await zipBytes(out.members));
+    const json = (name: string) => JSON.parse(new TextDecoder().decode(members.get(name)!));
+
+    expect(json(PACKAGE_INFO)).toEqual({
+      packageVersion: "4.0", packageType: "page",
+      pageInfos: [expect.objectContaining({ pageType: "page", id: FOOD, name: "Essen", template: "keyGrid", version: "4.0" })],
+    });
+    expect([...members.keys()].filter((name) => name.endsWith(".json")).sort())
+      .toEqual([`Package/Page_${FOOD}/Page.json`, PACKAGE_INFO]);
+    expect(json(`Package/Page_${FOOD}/Page.json`).keyArray).toEqual(whole.page(FOOD));
+  });
+
+  it("refuses no pages, and is named after its page", async () => {
+    const { layout, pictureBytes } = await read();
+    await expect(writePagePackage(layout, [], pictureBytes)).rejects.toBeInstanceOf(MetaTalkRefused);
+    expect(pagePackageFileName("Bente", layout, ["Mein Wochenende"])).toBe("Mein_Wochenende.4x7.mt40");
+    expect(pagePackageFileName("Bente", layout, ["a", "b"])).toBe("Bente-Seiten.4x7.mt40");
   });
 });

@@ -134,7 +134,10 @@ export interface Exporting {
  * that has to be dismissed after a file has already been handed over is a click
  * that says nothing.
  */
-function openExport(what: Offered, name: string): () => void {
+/* `then`: what the export sheet already asked (adr/0028). With one, the write
+ * starts at once rather than asking again, and on success the sheet does what
+ * was pressed - saves, or sends - instead of offering both. */
+function openExport(what: Offered, name: string, then?: "start" | "save" | "send"): () => void {
   // Set by the confirming press and read by the progress callback, which is
   // called from inside the export loop. A module-level flag would leak between
   // two sheets; this one dies with the closure.
@@ -169,6 +172,8 @@ function openExport(what: Offered, name: string): () => void {
     onClose: () => { stopped = true; },
   });
 
+  if (then) sheet.start();
+
   return () => made.close();
 
   async function write(): Promise<void> {
@@ -193,6 +198,8 @@ function openExport(what: Offered, name: string): () => void {
       status(what.told(done.missing));
       sheet.running = false;
       sheet.made = done;
+      if (then === "save") sheet.save();
+      else if (then === "send" && await sheet.send()) sheet.dismiss();
     } catch (error) {
       made.close();
       status(t("ui.collection_export_failed", { error: reason(error) }));
@@ -222,7 +229,7 @@ function openExport(what: Offered, name: string): () => void {
  * device export have no tablet to go to, and a helper that could send either
  * would be a helper that had to decide which.
  */
-export function openPackageExport(name: string, stem: string): void {
+export function openPackageExport(name: string, stem: string, then?: "save" | "send"): void {
   // .zip rather than .obz, and only on this export. Chrome on Android goes by
   // the blob's media type for an unregistered extension, so a file declared
   // application/zip and named .obz is one the download manager will not take —
@@ -267,7 +274,7 @@ export function openPackageExport(name: string, stem: string): void {
       if (!written) return false;
       return openTabletSend({ blob: written, name, save });
     },
-  }, name);
+  }, name, then);
 }
 
 /** The page that takes an exported file to a talker, in the other repository.
@@ -299,7 +306,7 @@ export const TALKER_PAGE = "https://lautstark.github.io/vorlaut-diy-talker/";
  * second address they have no reason to know. A link, at the moment the file
  * exists, is the whole of what stands between "exported" and a device.
  */
-export function openDeviceExport(name: string, stem: string): void {
+export function openDeviceExport(name: string, stem: string, start = false): void {
   /* What comes back is the sheet's close, not a promise - `void` in front of
      it read as a write left running. This sheet has no door that closes it
      from inside, so the ✕ is the only way out and nothing needs to hold it;
@@ -321,5 +328,5 @@ export function openDeviceExport(name: string, stem: string): void {
       ? t("ui.collection_exported_device_gaps", { n: missing })
       : t("ui.collection_exported_device"),
     ending: DeviceEnding,
-  }, name);
+  }, name, start ? "start" : undefined);
 }

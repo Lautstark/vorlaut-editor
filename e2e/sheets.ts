@@ -41,11 +41,10 @@ export async function openSettings(page: Page): Promise<Locator> {
   return sheet;
 }
 
-/** One entry of the ⋯ beside the Sammlung's name, pressed by its label. */
-export async function pickFromMenu(page: Page, key: string): Promise<void> {
-  await closeSheets(page);
-  await page.locator("#collectionMenu").click();
-  await page.locator('[role="menuitem"]', { hasText: label(key) }).click();
+/** Deleting the Sammlung: the gear, then the delete at the foot of that sheet. */
+export async function askDeleteCollection(page: Page): Promise<void> {
+  await openCollectionSettings(page);
+  await page.locator("#collectionDelete").click();
 }
 
 /** What the page's own ⋯ offers, read and then closed again. */
@@ -102,10 +101,8 @@ export async function pickExport(page: Page, which: string): Promise<void> {
     await choice.locator("#exportLead").click();
     return;
   }
-  const fold = choice.locator("details.panel");
-  if (await fold.count() && (await fold.getAttribute("open")) === null) {
-    await fold.locator("> summary").click();
-  }
+  const more = choice.locator(".export__more");
+  if ((await more.getAttribute("aria-expanded")) !== "true") await more.click();
   /* By the heading rather than by the card, and the click lands on the heading
    * and bubbles. label() is anchored, and a card's own text is its heading and
    * its sentence run together - so a card matches nothing and the press times
@@ -137,17 +134,15 @@ export async function pickExport(page: Page, which: string): Promise<void> {
  * quieter copy of that spec.
  */
 export async function exportForTalker(page: Page): Promise<Download> {
-  await pickExport(page, "talker");
+  /* Registered before the press: Speichern in the export sheet starts the
+     write at once (adr/0028), and the file is offered the moment it exists. */
+  const [download] = await Promise.all([
+    page.waitForEvent("download", { timeout: 45_000 }),
+    pickExport(page, "talker"),
+  ]);
   const asked = page.locator("dialog[open]")
     .filter({ has: page.getByRole("heading", { name: label("ui.device_export_title") }) });
   await expect(asked).toBeVisible();
-  /* Registered before the press, not after: the file is offered from inside
-     the export's own ending, which is the same turn as the last progress
-     tick, and a listener attached afterwards has already missed it. */
-  const [download] = await Promise.all([
-    page.waitForEvent("download", { timeout: 45_000 }),
-    asked.locator("button", { hasText: label("ui.device_export_go") }).click(),
-  ]);
   /* And then dismissed, which the app package's helper has no equivalent of.
      This sheet does not close itself when the file is written: it stays up to
      say where the file goes next, because the page that puts it on a talker is
@@ -160,9 +155,10 @@ export async function exportForTalker(page: Page): Promise<Download> {
   return download;
 }
 
-/** The Sammlung's own sheet, from that menu. */
+/** The Sammlung's own sheet, from the gear in the work head. */
 export async function openCollectionSettings(page: Page): Promise<Locator> {
-  await pickFromMenu(page, "ui.collection_settings");
+  await closeSheets(page);
+  await page.locator("#collectionSettings").click();
   const sheet = page.locator("#collectionSheet");
   await expect(sheet).toBeVisible();
   return sheet;

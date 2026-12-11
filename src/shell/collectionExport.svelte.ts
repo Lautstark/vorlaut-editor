@@ -13,8 +13,9 @@ import { reason } from "../core/errors.js";
 import { targetOf } from "../core/targets.js";
 import type { Target } from "../core/types.js";
 import type { AppLayout, Layout } from "../core/types.js";
-import { exportVocabulary } from "../backend/index.js";
-import { MetaTalkRefused, vocabularyFileName } from "../data/metatalk.js";
+import { exportPagePackage, exportVocabulary } from "../backend/index.js";
+import { MetaTalkRefused, pagePackageFileName, vocabularyFileName } from "../data/metatalk.js";
+import { isGrid } from "../core/types.js";
 import { download } from "@lautstark/werkzeuge/download";
 import { status } from "./dom.js";
 import { currentName, fileStem, haveCurrent } from "./openCollection.js";
@@ -132,11 +133,22 @@ function exportsFor(layout: Layout): { lead: ExportDoor; otherwise: ExportDoor[]
 /** What the sheet is holding: the door this Sammlung is for, whatever else it
  *  can be written as, and what a press on one does. */
 export interface ExportChoice {
+  /** The device this Sammlung is for, as `ui.collection_export_for_*` names it. */
   lead: ExportDoor;
+  /** What else it can honestly be written as, each with what it loses. */
   otherwise: ExportDoor[];
-  /** What the device this Sammlung is for asks before its file is written, or
-   *  null where it asks nothing (MetaTalk). Drawn above the lead's button. */
+  /** What that device asks before its file is written, or null. */
   options: Component<Record<string, never>> | null;
+  /** MetaTalk alone: the whole vocabulary, or some of its Seiten as a
+   *  Seitenpaket - and which. */
+  scope: "all" | "pages";
+  pages: string[];
+  readonly allPages: { id: string; name: string }[];
+  /** Whether "An Tablet senden" stands beside Speichern. */
+  readonly sends: boolean;
+  /** Speichern, and An Tablet senden. */
+  save(): void;
+  send(): void;
   take(door: ExportDoor): void;
 }
 
@@ -159,37 +171,43 @@ function optionsFor(target: Target): Component<Record<string, never>> | null {
   }
 }
 
-export function chooseExport(): void {
+export function chooseExport(asked: { pages?: string[] } = {}): void {
   if (!haveCurrent()) return;
 
-  const offered = exportsFor(state.layout);
-  /* The same sheet for every Ziel, a tablet Sammlung's included: it used to
-   * go straight through, because one door is not a choice - but the sheet is
-   * where the device's own options are now (adr/0028), and a flow that looks
-   * different for each Ziel was the thing that had to go. */
-  const choice: ExportChoice = {
+  const layout = state.layout;
+  const target = targetOf(layout);
+  const offered = exportsFor(layout);
+  /* One sheet for every Ziel (adr/0028, and the mockup agreed for it): the
+   * device the Sammlung is for, what that device asks, Speichern - and for the
+   * vorlaut-App An Tablet senden beside it - then "In ein anderes Format".
+   * Nothing is written before a press on one of those. */
+  const choice: ExportChoice = $state({
     lead: offered.lead,
     otherwise: offered.otherwise,
-    options: optionsFor(targetOf(state.layout)),
+    options: optionsFor(target),
+    scope: asked.pages?.length ? "pages" : "all",
+    pages: asked.pages ?? [],
+    get allPages() {
+      return isGrid(layout) ? layout.pages.map((one, at) => ({ id: one.id, name: one.name.trim() || t("ui.app_page_n", { n: at + 1 }) })) : [];
+    },
+    sends: target === "app",
+    save() {
+      sheet.close();
+      if (target === "metatalk") {
+        if (choice.scope === "pages") void exportPages($state.snapshot(choice.pages));
+        else void exportMetaTalk();
+      } else if (target === "app") void exportApp("save");
+      else void exportDevice(true);
+    },
+    send() { sheet.close(); void exportApp("send"); },
     take(door) { sheet.close(); door.run(); },
-  };
+  });
 
   const sheet = openParts<ExportChoice>({
-    // The act, out of the menu entry's own key. The sheet used to be headed
-    // with a question about what the file was for, and is not asking it now.
-    title: t("ui.collection_export"),
+    title: t("ui.collection_export_button"),
     state: choice,
-    /* The gap between the cards, which components.css does not reach: its sheet
-     * body spaces `p + p`, and these are buttons. ui.css carries the rest.
-     *
-     * A prop rather than a `classList.add` on the handle: `.sheet--choices >
-     * .body` and `.sheet--choices .panel > .body` are written against the
-     * dialog itself, and the class is on it from construction now.
-     * conventions.md §6.1. */
     class: "sheet--choices",
     body: ExportChoiceBody,
-    // No footer. There is nothing to confirm - the cards are the presses - and
-    // an Abbrechen beside a corner ✕ would be two buttons for one act.
   });
 }
 
@@ -211,10 +229,10 @@ export function chooseExport(): void {
  * job is an address nobody would guess - shell/packageExport.svelte.ts's
  * openDeviceExport() is where both live.
  */
-async function exportDevice(): Promise<void> {
+async function exportDevice(start = false): Promise<void> {
   if (!haveCurrent()) return;
   await saveNow();
-  openDeviceExport(currentName(), fileStem());
+  openDeviceExport(currentName(), fileStem(), start);
 }
 
 /** The Sammlung as the package the Android viewer opens: pictures and
@@ -234,10 +252,10 @@ async function exportDevice(): Promise<void> {
  * The wait, the count and the way to stop are in shell/packageExport.svelte.ts, and
  * they are there because a full tablet Sammlung is hundreds of syntheses.
  */
-async function exportApp(): Promise<void> {
+async function exportApp(intent?: "save" | "send"): Promise<void> {
   if (!haveCurrent()) return;
   await saveNow();
-  openPackageExport(currentName(), fileStem());
+  openPackageExport(currentName(), fileStem(), intent);
 }
 
 /** The Sammlung as the MetaTalk vocabulary it was read from, for the talker
@@ -256,6 +274,27 @@ async function exportMetaTalk(): Promise<void> {
     status(missing
       ? t("ui.metatalk_exported_missing", { name, n: missing })
       : t("ui.metatalk_exported", { name }));
+  } catch (error) {
+    status(error instanceof MetaTalkRefused && error.code === "grid"
+      ? t("ui.metatalk_grid")
+      : t("ui.collection_export_failed", { error: reason(error) }));
+  }
+}
+
+/** Some Seiten as MetaTalk's Seitenpaket, for the iPad to add to the
+ *  vocabulary it has (data/metatalk.ts, writePagePackage()). */
+async function exportPages(pageIds: string[]): Promise<void> {
+  if (!haveCurrent() || !isGrid(state.layout)) return;
+  await saveNow();
+  const layout = state.layout as AppLayout;
+  const chosen = layout.pages.filter((one) => pageIds.includes(one.id)).map((one) => one.name);
+  try {
+    const { blob, missing } = await exportPagePackage(pageIds);
+    download(blob, pagePackageFileName(fileStem(), layout, chosen));
+    const name = chosen.join(", ");
+    status(missing
+      ? t("ui.metatalk_pages_exported_missing", { name, n: missing })
+      : t("ui.metatalk_pages_exported", { name }));
   } catch (error) {
     status(error instanceof MetaTalkRefused && error.code === "grid"
       ? t("ui.metatalk_grid")

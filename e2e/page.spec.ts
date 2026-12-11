@@ -119,9 +119,7 @@ test("both settings sheets open", async ({ page }) => {
 
   // And the Sammlung's own, which is a second sheet rather than a second door
   // to the first one: it holds what belongs to the Sammlung that is open.
-  await page.locator("#collectionMenu").click();
-  await page.locator('[role="menuitem"]',
-                     { hasText: label("ui.collection_settings") }).click();
+  await page.locator("#collectionSettings").click();
   await expect(page.locator("#collectionSheet")).toBeVisible();
   // Populated rather than merely present: the voice list comes from the
   // catalogue, which is the half that would be empty if the licence gate or

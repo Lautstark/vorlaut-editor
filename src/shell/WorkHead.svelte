@@ -11,13 +11,13 @@
    * it belongs beside the controls it is reporting on. The count is not in it -
    * the sidebar row already carries one per Sammlung.
    */
-  import Overflow from "@lautstark/design/svelte/Overflow";
   import TitleField from "@lautstark/design/svelte/TitleField";
   import { t } from "./live.svelte.js";
   import { useStatus } from "./dom.js";
   import { useHeadHole } from "./holes.js";
-  import { collectionMenu, writeName } from "./collections.js";
-  import { chooseExport } from "./collectionExport.js";
+  import { writeName } from "./collections.js";
+  import { openCollectionSettings } from "./voices.svelte.js";
+  import { chooseExport } from "./collectionExport.svelte.js";
   import { nameCaret, nameOff, namePlaceholder, nameShown } from "./nameField.svelte.js";
 
   let line: HTMLElement;
@@ -72,11 +72,14 @@
        leaves a click inside a `.menu-anchor` alone. The other three triggers
        in this product never had it. -->
   <!-- conventions.md §3.3's third slot: the one act on the whole Sammlung,
-       which here is getting it onto the device it is for. It was the first
-       entry of the ⋯ below, and is pressed far more often than anything left
-       in there (adr/0028; docs/glossary.md, "Exportieren"). The editor's own
-       slot above stays empty and stays, for the reason holes.ts gives. -->
-  <button type="button" class="btn" id="collectionExport" disabled={nameOff()}
+       getting it onto the device it is for - small, like every other button
+       on this line. Then a gear for what the Sammlung is set to, its delete
+       at the foot of that sheet. That is all there is to do with a Sammlung
+       here, so the ⋯ that held two entries is gone (adr/0028, and the mockup
+       it was agreed from). -->
+  <button type="button" class="btn sm" id="collectionExport" disabled={nameOff()}
           onclick={() => chooseExport()}>{t("ui.collection_export_button")}</button>
-  <Overflow id="collectionMenu" label={t("ui.collection_menu")} build={collectionMenu} />
+  <button type="button" class="btn quiet icon sm" id="collectionSettings" disabled={nameOff()}
+          aria-label={t("ui.collection_settings")} title={t("ui.collection_settings")}
+          onclick={() => void openCollectionSettings()}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.3 4.3c.4-1.8 3-1.8 3.4 0a1.7 1.7 0 0 0 2.6 1.1c1.5-.9 3.4.8 2.4 2.4a1.7 1.7 0 0 0 1.1 2.6c1.8.4 1.8 3 0 3.4a1.7 1.7 0 0 0-1.1 2.6c.9 1.5-.8 3.4-2.4 2.4a1.7 1.7 0 0 0-2.6 1.1c-.4 1.8-3 1.8-3.4 0a1.7 1.7 0 0 0-2.6-1.1c-1.5.9-3.4-.8-2.4-2.4a1.7 1.7 0 0 0-1.1-2.6c-1.8-.4-1.8-3 0-3.4a1.7 1.7 0 0 0 1.1-2.6c-.9-1.5.8-3.4 2.4-2.4a1.7 1.7 0 0 0 2.6-1.1z"/><circle cx="12" cy="12" r="3"/></svg></button>
 </div>

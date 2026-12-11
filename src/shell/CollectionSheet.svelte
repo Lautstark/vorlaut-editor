@@ -60,6 +60,7 @@
     voiceHint, voiceIsPreview, voiceListShown, voiceNotes, voiceState, haveVoices,
   } from "./voices.svelte.js";
   import { metacomOffered } from "./settings.svelte.js";
+  import { remove } from "./collections.js";
   import { LANG } from "../core/boot.js";
   import { words } from "./live.svelte.js";
   import Panel from "@lautstark/design/svelte/Panel";
@@ -287,4 +288,14 @@
          choose between - where voices come from. -->
     <div class="hint" id="voiceHint">{voiceHint()}</div>
   </Panel>
+
+  <!-- The delete, last and on its own, the way the mockup agreed for
+       adr/0028 had it: the gear in the work head is the only door to this
+       Sammlung's settings, so its end is here too. The sheet goes first, so
+       the question that names what goes is not stacked on top of it. -->
+  <div class="setting setting--danger" id="collectionDeleteRow">
+    <span>{t("ui.collection_delete")}</span>
+    <button type="button" class="btn sm destructive" id="collectionDelete"
+            onclick={() => { closeCollectionSettings(); void remove(); }}>{t("ui.collection_delete_go")}</button>
+  </div>
 </Sheet>

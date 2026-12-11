@@ -43,7 +43,7 @@ const NONE = "@";
  *  into words; the detail is for whoever reads the console. */
 export class MetaTalkRefused extends Error {
   constructor(
-    readonly code: "damaged" | "grid" | "not-from-metatalk",
+    readonly code: "damaged" | "grid" | "not-from-metatalk" | "no-pages",
     detail: string,
   ) {
     super(`MetaTalk: ${detail}`);
@@ -630,6 +630,83 @@ export async function writeVocabulary(layout: AppLayout, name: string,
     ],
     missing: at.missing,
   };
+}
+
+/** Some of the Sammlung's Seiten as a MetaTalk page package: what MetaTalk
+ *  adds to the Seiten-Manager of the vocabulary open on the iPad, without
+ *  replacing the vocabulary (docs/glossary.md, "Seitenpaket").
+ *
+ *  The shape is the one Cidar's own page packages have (metacom-symbole.de,
+ *  "Seiten_chenlein_6x11.mt40"): packageInfo with `packageType: "page"` and a
+ *  `pageInfos` list, then `Package/Page_<id>/Page.json` per page, and no
+ *  Vocab folder. Those carry no photos of their own, so where a key's own
+ *  picture goes is this writer's guess - beside its Page.json, the way a
+ *  vocabulary keeps it. The first import on the iPad is the test of that.
+ *
+ *  Names are the ones the whole vocabulary would get, so a link from one of
+ *  these pages finds the page of that name on the iPad. MetaTalk refuses a
+ *  page whose name is already there, which is why the iPad's copy is deleted
+ *  first. */
+export async function writePagePackage(layout: AppLayout, pageIds: readonly string[],
+                                       pictureBytes: PictureBytes): Promise<WrittenVocabulary> {
+  const source = layout.metatalk;
+  if (!source) throw new MetaTalkRefused("not-from-metatalk", "this Sammlung was not read from MetaTalk");
+  const vocabInfo = record(source.packageInfo.vocabInfo);
+  const grid = gridOf(text(vocabInfo.format));
+  if (grid.rows !== layout.grid.rows || grid.columns !== layout.grid.columns) {
+    throw new MetaTalkRefused("grid",
+      `the vocabulary is ${grid.rows}x${grid.columns}, the Sammlung ${layout.grid.rows}x${layout.grid.columns}`);
+  }
+  const chosen = layout.pages.filter((page) => pageIds.includes(page.id));
+  if (!chosen.length) throw new MetaTalkRefused("no-pages", "no page was chosen");
+
+  const names = pageNames(layout.pages);
+  const readIds = new Map(layout.pages.flatMap((page) =>
+    page.metatalk ? [[text(page.metatalk.info.name), page.id] as const] : []));
+  const at: Writing = {
+    names, readIds,
+    mainName: names.get(layout.home) ?? MAIN,
+    recordings: source.recordings,
+    pictureBytes,
+    used: new Set(),
+    missing: 0,
+  };
+  const perPage = grid.rows * (grid.columns - 1);
+  const pageMembers: ZipMember[] = [];
+  const media: ZipMember[] = [];
+  const infos: MetaTalkRecord[] = [];
+  for (const one of chosen) {
+    const id = one.id.toUpperCase();
+    const dir = `Package/Page_${id}/`;
+    const info = {
+      pageType: "page", lang: text(vocabInfo.lang) || "de", template: "keyGrid", version: "4.0",
+      ...(one.metatalk?.info ?? {}),
+      id, name: names.get(one.id)!,
+    };
+    const keys = await keyArray(one.buttons, one.metatalk, perPage,
+      (button) => button.col < 1 ? -1 : button.row * (grid.columns - 1) + button.col - 1,
+      at, dir, media);
+    pageMembers.push(jsonMember(`${dir}Page.json`, { ...(one.metatalk?.fields ?? {}), keyArray: keys }));
+    infos.push(info);
+  }
+  return {
+    members: [
+      jsonMember(PACKAGE_INFO, { packageVersion: "4.0", packageType: "page", pageInfos: infos }),
+      ...pageMembers,
+      ...media,
+    ],
+    missing: at.missing,
+  };
+}
+
+/** A page package's name: the page's own for one, the Sammlung's for more,
+ *  with the grid in it the way MetaTalk's own downloads have it. */
+export function pagePackageFileName(stem: string, layout: AppLayout, pageNamesChosen: readonly string[]): string {
+  const format = `${layout.grid.rows}x${layout.grid.columns}`;
+  const base = pageNamesChosen.length === 1
+    ? pageNamesChosen[0]!.replace(/[^\p{L}\p{N}_-]+/gu, "_")
+    : `${stem}-Seiten`;
+  return `${base}.${format}.mt40`;
 }
 
 /** What the file is called: MetaTalk's own files carry the grid in the name

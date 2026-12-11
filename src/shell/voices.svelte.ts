@@ -605,7 +605,7 @@ export async function openSettings(): Promise<void> {
  * smaller grid would throw away is editor-app/pages.ts's work, and the shell
  * may not import an editor (tests/unit/layers.test.ts). So the editor hands
  * its panel in, the same way it hands entries to the menu beside the name
- * through collectionMenuExtras().
+ * through a hand-over.
  *
  * **A component and two questions, where it used to be a build function and a
  * callback to write the heading with.** The build was called afresh on every
@@ -617,7 +617,7 @@ export async function openSettings(): Promise<void> {
  * read off the layout, which is why they are questions and not strings.
  *
  * Registered by an editor's wire() and taken back by its teardown, for the
- * reason collectionMenuExtras() gives: the shell outlives every editor, and a
+ * reason collectionPages() gives: the shell outlives every editor, and a
  * panel left behind would offer a talker Sammlung a grid to resize.
  *
  * A list rather than one, since 1.3.0 gave the tablet a second thing to say
