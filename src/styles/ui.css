@@ -683,15 +683,12 @@ dialog.sheet > .head, dialog.sheet > .foot { flex: none; }
    that loses, which is worse than no declaration: it would read as the answer.
    It is budgeted in §6.2 and is in four baselines. */
 .setting { display: flex; flex-direction: column; gap: 6px; }
-/* The Sammlung's delete at the foot of its settings sheet: one line, the
-   name of the act and its button, set off from the panels above by a
-   hairline in the danger colour (adr/0028). */
-.setting--danger {
-  flex-direction: row; align-items: center; justify-content: space-between;
-  margin: 16px 16px 8px; padding: 8px 8px 8px 14px;
-  border: 1px solid var(--danger-soft); border-radius: var(--radius-sm, 8px);
-  font-size: 14px;
-}
+/* The Sammlung's delete at the foot of its settings sheet: one quiet button
+   in the danger colour, named for the act (adr/0028). */
+.setting--danger { padding: 14px 0 2px; }
+/* Its word flush with the panel headings above it: theirs sit in by the
+   summary's padding, the button's by its own 11px. */
+.setting--danger .btn { margin-left: 4px; }
 /* The press that applies the whole panel, drawn as the panel's foot.
  *
  * It sat directly under the last control above it - the first column's second
