@@ -32,7 +32,10 @@
   import { cheapestWay, inboundPages, kindsOf } from "./pageHead.js";
   import { at, board, decimals, goToPage, page, pageName } from "./standing.svelte.js";
 
-  let { found }: { found: Set<string> } = $props();
+  import type { Snippet } from "svelte";
+
+  /* `end` is what sits at the right of the line: the page's ⋯ (Board.svelte). */
+  let { found, end }: { found: Set<string>; end?: Snippet } = $props();
 
   /* Every one of these calls board() or page() inside itself rather than
      reading a `$derived` that holds one: the layout is the same object before
@@ -74,7 +77,7 @@
      sentence of numbers, and a rule would make it a toolbar. -->
 {#snippet dot()}<span class="facts__dot" aria-hidden="true">·</span>{/snippet}
 
-<div class="facts" id="appFacts"><button type="button" class="facts__one{into.length === 0 && !isHome ? ' facts__zero' : ''}" aria-expanded={at.unfolded === "in"} onclick={(e) => { e.stopPropagation(); unfold("in"); }}>{said("in", t("ui.app_page_here"), into.length)}</button>{@render dot()}<button type="button" class="facts__one" aria-expanded={at.unfolded === "out"} onclick={(e) => { e.stopPropagation(); unfold("out"); }}>{said("out", t("ui.app_page_from_here"), outOf.length)}</button>{@render dot()}{#if cost === undefined}<span class="facts__plain facts__zero">{t("ui.app_page_unreachable")}</span>{:else}<button type="button" class="facts__one" aria-expanded={at.unfolded === "cost"} onclick={(e) => { e.stopPropagation(); unfold("cost"); }}>{said("cost", t("ui.app_page_effort"), cost)}</button>{/if}{@render dot()}<button type="button" class="facts__one" aria-expanded={at.unfolded === "full"} onclick={(e) => { e.stopPropagation(); unfold("full"); }}>{said("full", "", full)}</button></div>
+<div class="facts" id="appFacts"><button type="button" class="facts__one{into.length === 0 && !isHome ? ' facts__zero' : ''}" aria-expanded={at.unfolded === "in"} onclick={(e) => { e.stopPropagation(); unfold("in"); }}>{said("in", t("ui.app_page_here"), into.length)}</button>{@render dot()}<button type="button" class="facts__one" aria-expanded={at.unfolded === "out"} onclick={(e) => { e.stopPropagation(); unfold("out"); }}>{said("out", t("ui.app_page_from_here"), outOf.length)}</button>{@render dot()}{#if cost === undefined}<span class="facts__plain facts__zero">{t("ui.app_page_unreachable")}</span>{:else}<button type="button" class="facts__one" aria-expanded={at.unfolded === "cost"} onclick={(e) => { e.stopPropagation(); unfold("cost"); }}>{said("cost", t("ui.app_page_effort"), cost)}</button>{/if}{@render dot()}<button type="button" class="facts__one" aria-expanded={at.unfolded === "full"} onclick={(e) => { e.stopPropagation(); unfold("full"); }}>{said("full", "", full)}</button>{@render end?.()}</div>
 
 <!--
   What the open number says, under the line.

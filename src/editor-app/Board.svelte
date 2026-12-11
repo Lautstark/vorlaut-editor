@@ -44,11 +44,12 @@
   import { reachable } from "./pages.js";
   import PageHead from "./PageHead.svelte";
   import Facts from "./Facts.svelte";
+  import PageMenu from "./PageMenu.svelte";
   import Grid from "./Grid.svelte";
 
   const found = $derived(reachable(board()));
 </script>
 
 <PageHead {found} />
-<Facts {found} />
+<Facts {found}>{#snippet end()}<PageMenu />{/snippet}</Facts>
 <Grid />

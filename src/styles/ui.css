@@ -905,11 +905,6 @@ dl.transfer dd { margin: 0; font-size: 14px; }
 }
 .pagehead__name:hover { background: var(--surface-2); }
 .pagehead__name:focus { outline: 2px solid var(--accent); outline-offset: 0; }
-/* The page's ⋯, at the right end of its head: what can be done to this page, behind
-   one quiet glyph rather than as a row of words (PageHead.svelte). The
-   delete is inside it now, and its question still counts what leads here -
-   see askDelete(). */
-.pagehead .menu-anchor { flex: none; margin-left: auto; }
 
 /* One line of numbers, each of which unfolds. A sentence, not a toolbar: the
    separator is a middot and nothing here has a fill, because a row of boxes
@@ -920,6 +915,10 @@ dl.transfer dd { margin: 0; font-size: 14px; }
   font-size: 12.5px; color: var(--text-faint);
   font-variant-numeric: tabular-nums;
 }
+/* The page's ⋯ at the far end of the same line (PageMenu.svelte): what can
+   be done to this page, behind one quiet glyph rather than as a row of words.
+   Pulled up by its own padding so the line keeps the height of its text. */
+.facts > .menu-anchor { margin: -6px 0 -6px auto; }
 .facts__dot { color: var(--line); }
 .facts__plain { padding: 3px 2px; }
 .facts__one {

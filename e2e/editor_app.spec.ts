@@ -1716,7 +1716,7 @@ test("the button count unfolds into how full the page is", async ({ page }) => {
   await goHome(page);
 
   const facts = page.locator("#appFacts");
-  await facts.locator("button").last().click();
+  await facts.locator(".facts__one").last().click();
   const said = page.locator("#appFactLinks");
   // 3x5 is what build() leaves the Sammlung on.
   await expect(said).toContainText("15");
