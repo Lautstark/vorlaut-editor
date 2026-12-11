@@ -29,7 +29,7 @@
  * the draft, the four questions the rows ask, and what Fertig writes.
  */
 import type { Act, AppButton } from "../core/types.js";
-import { offers } from "../core/targets.js";
+import { offers, targetOf } from "../core/targets.js";
 import { LANG, WORD_CLASSES } from "../core/boot.js";
 import { t } from "../core/texts.js";
 /* The sheet is the shell's now, and the whole of what this file hands it is a
@@ -190,9 +190,21 @@ function openButtonSheet(held: AppButton | null, at: [number, number]): Promise<
 
   /* --- what a press does ---------------------------------------------------- */
 
-  const kinds: Choice[] = (["word", "shout", "goto", "carry"] as const)
-    .map((kind) => ({ value: kind, label: t(`ui.app_does_${kind}`) }));
+  /* docs/glossary.md, "What a Taste does". MetaTalk has one kind of word key,
+   * so a MetaTalk Sammlung is offered Sprechen and Sprechen und weiter rather
+   * than the Satz pair - the same two acts, which its file writes as "say"
+   * and "say and go" (data/metatalk.ts), under the names that are true there. */
+  const metaTalk = targetOf(layout) === "metatalk";
+  const named = (kind: string): string =>
+    metaTalk && (kind === "word" || kind === "carry") ? `ui.app_does_${kind}_metatalk` : `ui.app_does_${kind}`;
+  const kinds: Choice[] = (metaTalk ? ["word", "goto", "carry"] as const : ["word", "shout", "goto", "carry"] as const)
+    .map((kind) => ({ value: kind, label: t(named(kind)) }));
   const chose = doesOf(draft.act);
+  // A Sprechen key brought from before a MetaTalk Sammlung stopped offering it
+  // keeps saying what it is, rather than opening on an empty choice.
+  if (chose && !kinds.some((one) => one.value === chose)) {
+    kinds.push({ value: chose, label: t(`ui.app_does_${chose}`) });
+  }
   /* A button made in this editor before the sheet stopped offering the bar
    * controls keeps its act, and keeps saying what that act is: a fourth entry
    * that only such a button has. The alternative is a `sayBar` button that
@@ -358,7 +370,7 @@ function openButtonSheet(held: AppButton | null, at: [number, number]): Promise<
     },
     get note() {
       return this.goes || this.speaks
-        ? t(`ui.app_does_${does.value}_note`) : t("ui.app_does_bar_kept");
+        ? t(`${named(does.value)}_note`) : t("ui.app_does_bar_kept");
     },
     typedLabel(value: string) {
       draft.label = value;
