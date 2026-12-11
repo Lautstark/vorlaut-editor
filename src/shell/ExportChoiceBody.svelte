@@ -36,7 +36,7 @@
     {#if s.scope === "pages"}
       <div class="export__chips" id="exportPages">
         {#each s.pages as id (id)}<button type="button" class="export__chip on" aria-label={t("ui.export_page_drop", { name: nameOf(id) })} onclick={() => { s.pages = s.pages.filter((one) => one !== id); }}>✓ {nameOf(id)}</button>{/each}
-        <Dropdown class="quiet sm" label={t("ui.export_page_add")} build={(add) => {
+        <Dropdown start class="quiet sm" label={t("ui.export_page_add")} build={(add) => {
           for (const one of s.allPages) {
             if (!s.pages.includes(one.id)) add(one.name, () => { s.pages = [...s.pages, one.id]; });
           }
