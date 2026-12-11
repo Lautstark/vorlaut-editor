@@ -17,6 +17,7 @@ import { defaultName, held, repaint } from "./openCollection.js";
 import { askName } from "./nameField.svelte.js";
 import NewCollectionBody from "./NewCollectionBody.svelte";
 import NewCollectionFoot from "./NewCollectionFoot.svelte";
+import { pickBoardFile } from "./settings.svelte.js";
 
 /** What askTarget() answers with: which editor, and - for a tablet - how big
  *  its pages are. `grid` is absent for the talker, which has no grid. */
@@ -124,6 +125,11 @@ function askTarget(): Promise<Made | null> {
       pick(one: Target) { asking.target = one; },
       make() {
         if (!asking.target) return;
+        /* A MetaTalk Sammlung is never made empty: its grid, its pages and its
+         * favourites column are the vocabulary's (adr/0028). So this card's
+         * press is the file picker, in the same click - a browser opens one
+         * only from inside a press - and the import makes the Sammlung. */
+        if (asking.target === "metatalk") { finish(null); pickBoardFile(); return; }
         finish(asking.target === "app"
           ? { target: asking.target, grid: $state.snapshot(asking.size) }
           : { target: asking.target, language: asking.language });

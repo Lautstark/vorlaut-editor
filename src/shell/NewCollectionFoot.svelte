@@ -12,4 +12,4 @@
   let { s }: { s: Asking } = $props();
 </script>
 
-<button class="btn primary" type="button" disabled={!s.target} onclick={() => s.make()}>{t("ui.collection_create")}</button>
+<button class="btn primary" type="button" disabled={!s.target} onclick={() => s.make()}>{t(s.target === "metatalk" ? "ui.collection_target_metatalk_go" : "ui.collection_create")}</button>

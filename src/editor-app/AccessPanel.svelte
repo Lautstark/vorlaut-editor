@@ -42,5 +42,6 @@
   }
 </script>
 
+<span class="lbl">{t("ui.app_press")}</span>
 <p class="note">{t("ui.app_press_tablet_only")}</p>
 <div class="opts" role="radiogroup" aria-label={t("ui.app_press")}>{#each PRESS_MODES as mode (mode.key)}<label class="opts__opt"><input type="radio" name="appPressMode" value={mode.key} checked={mode.key === now} onchange={(e) => { if (e.currentTarget.checked) choose(mode); }} /><b>{pressName(mode.key)}</b><small>{pressNote(mode.key)}</small></label>{/each}</div>

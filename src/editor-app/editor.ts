@@ -38,6 +38,8 @@ import { collectionSheetPanel } from "../shell/voices.svelte.js";
 import { blankButton, blankPage } from "./pages.js";
 import { at, page, render } from "./standing.svelte.js";
 import { sheetPanels } from "./panels.svelte.js";
+import AccessPanel from "./AccessPanel.svelte";
+import { collectionExportOptions } from "../shell/collectionExport.js";
 import PageList from "./PageList.svelte";
 
 /* --- Drawing, and the one hand-over that is left ------------------------- */
@@ -82,9 +84,14 @@ export function wireEditor(): () => void {
    * In the order they are drawn, the grid first: it is what somebody opens this
    * sheet for, and Bedienung is set once for a user and then left alone. */
   collectionSheetPanel(sheetPanels());
+  /* Bedienung is asked where the package is written now, not in the sheet
+   * above: the press timings are the vorlaut-App's and change nothing in the
+   * editor (adr/0028). The shell shows it only for a vorlaut-App Sammlung. */
+  collectionExportOptions(AccessPanel);
   return () => {
     collectionPages(null);
     collectionSheetPanel(null);
+    collectionExportOptions(null);
   };
 }
 

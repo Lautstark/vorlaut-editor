@@ -1,4 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
+import { readFileSync } from "node:fs";
+import { unzip } from "./obz.js";
 import { GRID, LANGUAGES, TEXTS } from "../src/core/boot_data.js";
 import { expectSaid, put, within } from "./diy.js";
 import {
@@ -311,35 +313,17 @@ test("the Sammlung's sheet asks each target what only it can answer",
     await expect(page.locator("#voicePanel")).toBeVisible();
   });
 
-/* What the ⋯ offers, by target, in the order it offers it.
- *
- * The order is the claim: the acts on a Sammlung first, then what it is set
- * to, then the delete which stays last wherever it appears.
- *
- * A tablet has no .obz - obf.ts writes the five-key device - and no build,
- * because the build is a talker's file system. What it does have is its
- * package, and that is new here: it was a filled button in the work head, put
- * there because the talker's transfer sits in that slot and the two are the
- * same act at the same point in the same sentence. The symmetry is given up
- * deliberately - see templates/board.ts - because a filled accent button is
- * the loudest thing on the page for something pressed once a sitting.
- *
- * So a tablet's menu is one act, the settings and the delete. The order still
- * holds, which is what this asserts. */
-test("the ⋯ holds this Sammlung's acts, then its settings, then the delete",
+/* What the ⋯ offers: what the Sammlung is set to, then its delete - for
+ * every Ziel alike. The export is the button beside it, in the work head's
+ * third slot (conventions.md §3.3, adr/0028), so it is asserted to be there
+ * and not in here. */
+test("the ⋯ holds this Sammlung's settings and its delete, the export sits beside it",
   async ({ page }) => {
     await openCollection(page);
+    await expect(page.locator("#collectionExport")).toHaveText(label("ui.collection_export_button"));
     await page.locator("#collectionMenu").click();
     const entries = page.locator('[role="menuitem"]');
     await expect(entries).toHaveText([
-      // One export of the Sammlung, which is adr/0011's "one action ...
-      // whatever kind of board it is". It was three - one per file - and the
-      // three writers behind it are still three, which is what the export
-      // below and app_package.spec.ts hold it to. There was a fourth entry
-      // besides, writing a build's loose files into a folder, and it went with
-      // the build (adr/0011): the loader page compiles and offers the same
-      // folder now, beside the cable, where the files exist.
-      label("ui.collection_export"),
       label("ui.collection_settings"),
       label("ui.collection_delete"),
     ]);
@@ -350,13 +334,8 @@ test("the ⋯ holds this Sammlung's acts, then its settings, then the delete",
     await expect(page.locator("#collectionName")).toBeFocused();
 
     await page.locator("#collectionMenu").click();
-    // The same label, out of the same key, and now out of the same entry: the
-    // shell adds it for both targets and the sheet behind it decides whether
-    // there is anything to ask. A tablet Sammlung has one place to go and is
-    // not asked; the act is the act either way.
     await expect(entries).toHaveText([
-      label("ui.collection_export"), label("ui.collection_settings"),
-      label("ui.collection_delete"),
+      label("ui.collection_settings"), label("ui.collection_delete"),
     ]);
   });
 
@@ -386,22 +365,19 @@ test("the ⋯ holds this Sammlung's acts, then its settings, then the delete",
 test("the export entry leads with the talker, and takes no for an answer",
   async ({ page }) => {
     await openCollection(page);
-    await pickFromMenu(page, "ui.collection_export");
+    await page.locator("#collectionExport").click();
 
     const choice = page.locator("dialog.sheet--choices");
     await expect(choice).toBeVisible();
     const fold = choice.locator("details.panel");
 
-    // One card outside the fold, and it is the one this Sammlung is for.
-    await expect(choice.locator("> .body > button.choice strong")).toHaveText([
-      label("ui.collection_export_for_talker"),
-    ]);
-    /* And the sentence under it, which is asserted rather than left to the
-     * eye: a heading four words long is a guess, and the sentence is the half
-     * that says what the file is actually for. */
-    await expect(choice.locator("> .body > button.choice span")).toHaveText([
-      label("ui.collection_export_for_talker_note"),
-    ]);
+    // The device this Sammlung is for leads, with what the file becomes there,
+    // what the talker asks before it is written, and one button.
+    await expect(choice.locator("#exportFor")).toHaveText(label("ui.collection_export_for_talker"));
+    await expect(choice.locator("#exportFor + .note")).toHaveText(label("ui.collection_export_for_talker_note"));
+    await expect(choice.locator(".export__options .lbl")).toHaveText(label("ui.talker_sleep"));
+    await expect(choice.locator('input[name="talkerSleep"][value="600"]')).toBeChecked();
+    await expect(choice.locator("#exportLead")).toHaveText(label("ui.export_go"));
 
     /* The app package, alone in the fold and still folded. The document
        export was the second card in here and was dropped; what is asserted is
@@ -414,6 +390,8 @@ test("the export entry leads with the talker, and takes no for an answer",
     ]);
     await expect(fold.locator("button.choice span")).toHaveText([
       label("ui.collection_export_for_app_note"),
+      // And what a talker Sammlung becomes on the way, said before the press.
+      label("ui.collection_export_loses_talker_app"),
     ]);
 
     // Nothing has been written and nothing said: the presses are the cards,
@@ -474,6 +452,30 @@ test("the exported file spells the Sammlung's name out rather than punching hole
     // name.
     expect(download.suggestedFilename())
       .toBe("MetaTalkDE_3x5_haeufige_Woerter_-device.obz");
+  });
+
+/* "Einschlafen nach": what the five-key talker's export asks (adr/0028). The
+ * device has always read the field; the editor had no control for it, so
+ * every Sammlung went out at the default. Asserted where it lands - the root
+ * board of the talker's .obz - and as kept by the Sammlung for the next time. */
+test("how long the talker waits before it sleeps is asked in its export, and reaches the file",
+  async ({ page }) => {
+    await openCollection(page);
+    await page.locator("#collectionExport").click();
+    const choice = page.locator("dialog.sheet--choices");
+    await choice.locator('input[name="talkerSleep"][value="1800"]').check();
+    await choice.getByRole("button", { name: label("ui.close") }).click();
+
+    const download = await exportForTalker(page);
+    const members = unzip(new Uint8Array(readFileSync((await download.path())!)));
+    const timeouts = [...members.values()]
+      .filter((one) => one.name.endsWith(".obf"))
+      .map((one) => JSON.parse(new TextDecoder().decode(one.data)).ext_vorlaut_sleep_timeout_seconds)
+      .filter((value) => value !== undefined);
+    expect(timeouts).toEqual([1800]);
+
+    await page.locator("#collectionExport").click();
+    await expect(choice.locator('input[name="talkerSleep"][value="1800"]')).toBeChecked();
   });
 
 /* One scrolling area in the settings sheet, and only one.

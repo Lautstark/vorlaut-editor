@@ -6,8 +6,8 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { LANGUAGES, TEXTS } from "../src/core/boot_data.js";
 import { checkPackage } from "../src/data/app_package.js";
 import { readPackage } from "./obz.js";
-import { openAzureForm, openCollectionSettings, openPanel, openSettings, openVoices, savePackage }
-  from "./sheets.js";
+import { openAzureForm, openCollectionSettings, openPanel, openSettings, openVoices,
+  pageMenuIs, pickPageMenu, savePackage } from "./sheets.js";
 
 /* A tablet Sammlung, built through the page and exported.
  *
@@ -75,20 +75,22 @@ const goHome = (page: Page) =>
 /** Which page the editor is standing on. The name over the board is the field
  *  that renames it, so what it says is its value rather than its text. */
 const standingOn = (page: Page) => page.locator("#appPageName");
-/** The whole-Sammlung act, which is an entry in the ⋯ beside its name now.
- *
- * The shell's entry, under the shell's own label - this editor stopped adding
- * one of its own when the export sheet learned to lead with what a Sammlung is
- * for. A tablet Sammlung has exactly one honest export, so there is nothing to
- * lead and nothing to fold: no card sheet comes up and the press goes straight
- * to the package. Asserted here rather than assumed, because "one press does
- * the expected thing" is the whole of what that change was for, and a choice
- * sheet appearing in front of it would be the regression nobody would notice
- * from the bytes alone. */
+/** The export sheet, from the button in the work head (adr/0028). The same
+ *  sheet for every Ziel: a vorlaut-App Sammlung used to go straight through,
+ *  and now stops here because Bedienung is asked here. */
+async function openExport(page: Page): Promise<Locator> {
+  await page.locator("#collectionExport").click();
+  const asked = page.locator("dialog.sheet--choices");
+  await expect(asked).toBeVisible();
+  await expect(asked.locator("#exportFor")).toHaveText(label("ui.collection_export_for_app"));
+  return asked;
+}
+
+/** The whole-Sammlung act: the sheet, then its one button. */
 async function exportPackage(page: Page): Promise<void> {
-  await page.locator("#collectionMenu").click();
-  await page.getByRole("menuitem", { name: label("ui.collection_export") }).click();
-  await expect(page.locator("dialog.sheet--choices")).toHaveCount(0);
+  const asked = await openExport(page);
+  await asked.locator("#exportLead").click();
+  await expect(asked).toBeHidden();
 }
 
 const VOICES_LIST = /tts\.speech\.microsoft\.com\/cognitiveservices\/voices\/list/;
@@ -668,9 +670,8 @@ test("deleting a page keeps the buttons that led to it", async ({ page }) => {
   await build(page);
 
   // Standing on the Essen page, which one button on the start page leads to.
-  // Deleting is a word at the right end of the page's own head: the page had a
-  // card behind a ... beside the path, and both are gone with the path.
-  await page.locator("#appPageDelete").click();
+  // Deleting is in the page's own ⋯, beside its name.
+  await pickPageMenu(page, "ui.app_page_delete");
   const asked = sheet(page, "ui.app_page_delete");
   // The question names what is on the page *and* what points at it from
   // elsewhere - the second is the only fact in it somebody cannot see from
@@ -712,17 +713,6 @@ async function openGrid(page: Page) {
   return card;
 }
 
-/** Bedienung: the second panel this editor puts in that sheet, holding the two
- *  press timings of exchange/SPEC.md §7.5. Its own panel and not part of the
- *  grid's, so it is opened the same way and separately. */
-async function openAccess(page: Page) {
-  await openCollectionSettings(page);
-  await openPanel(page, "#collectionAccessPanel");
-  const card = page.locator("#collectionAccessPanel");
-  await expect(card).toBeVisible();
-  return card;
-}
-
 /** Out of the Sammlung's sheet, back to the board behind it. The sheet is
  *  modal, so anything on the page under it is inert until this runs - and the
  *  grid panel no longer closes it, because applying a panel is not leaving a
@@ -743,153 +733,99 @@ const size = (card: Locator, rows: number, columns: number) =>
  * it. A rule across the panel and the button at its far end is the same shape
  * the sheet's own foot uses one level up.
  */
-/* The two press timings, from the panel that collects them to the manifest that
- * carries them.
- *
- * The whole point of the feature is that a caregiver sets this once in the
- * editor and the tablet arrives behaving correctly, so the test that matters is
- * the one that crosses that boundary rather than either half of it. Both halves
- * have unit tests; neither of them would notice a panel that wrote to a field
- * the writer does not read.
- */
+
+/** Bedienung: the two press timings of exchange/SPEC.md §7.5, asked in the
+ *  export sheet of a vorlaut-App Sammlung. They were a panel of the
+ *  Sammlung's settings, and change nothing in the editor - only the tablet
+ *  reads them (adr/0028). */
+async function openAccess(page: Page): Promise<Locator> {
+  const asked = await openExport(page);
+  const card = asked.locator(".export__options");
+  await expect(card.locator(".lbl").first()).toHaveText(label("ui.app_press"));
+  return card;
+}
+
+/** Writes the package from the export sheet and reads it back. */
+async function writtenPackage(page: Page) {
+  await page.locator("#exportLead").click();
+  const asked = sheet(page, "ui.package_title");
+  await expect(asked).toBeVisible();
+  const download = await savePackage(asked);
+  return readPackage(new Uint8Array(readFileSync((await download.path())!))).pkg;
+}
+
 test("a press timing set in Bedienung reaches the package", async ({ page }) => {
   await standIn(page);
   await build(page);
 
   const card = await openAccess(page);
   // A new Sammlung is at the first mode, which is what absent means in the
-  // format too - so the folded line names it rather than showing two zeroes.
-  const stated = page.locator("#collectionAccessState");
-  await expect(stated).toHaveText(label("ui.app_press_at_once"));
-
-  // Applied on touch: no apply button in this panel, because nothing here
-  // destroys anything and the sheet's default is that a choice takes effect
-  // where it is made.
-  await expect(card.locator(".row--apply")).toHaveCount(0);
+  // format too.
+  await expect(card.locator('input[type="radio"][value="at_once"]')).toBeChecked();
   /* By the name inside the option rather than by the option's own text: an
    * option carries its explaining sentence too, so an anchored match on the
    * whole label never fires. */
   await card.locator("b").filter({ hasText: label("ui.app_press_held") }).click();
-  // The heading follows immediately, which is what says the choice took.
-  await expect(stated).toHaveText(label("ui.app_press_held"));
-  /* And the panel is still open under the pointer. The heading alone could not
-   * say so - the state line is in the <summary>, drawn folded or not - and for
-   * a while the press folded it: the sheet's arrival fold re-ran on every
-   * commit and put the first panel back open, which on a tablet is the grid.
-   * A choice that closes the panel it was made in reads as one that did not
-   * take. The radio is asserted too, because it is drawn from the layout and
-   * a stale read of it is the other half of the same kind of bug. By value,
-   * because the radio's name carries its explaining sentence as well. */
-  await expect(card).toHaveAttribute("open", "");
+  // The radio is drawn from the layout, so a checked one is a choice that took.
   await expect(card.locator('input[type="radio"][value="held"]')).toBeChecked();
 
-  await page.locator("#collectionSheetClose").click();
-  await expect(page.locator("#collectionSheet")).toBeHidden();
-
-  await exportPackage(page);
-  const asked = sheet(page, "ui.package_title");
-  await expect(asked).toBeVisible();
-  const download = await savePackage(asked);
-  const path = await download.path();
-  const { pkg } = readPackage(new Uint8Array(readFileSync(path!)));
-
+  const pkg = await writtenPackage(page);
   expect(checkPackage(pkg)).toEqual([]);
   /* The numbers the viewer's own mode of the same name uses. They have to be
    * these exactly: a Sammlung set to "Erst beim Halten" here and a tablet set
-   * to it there must be the same board, and before this panel offered modes the
-   * editor could not express either of the two useful ones at all. */
+   * to it there must be the same board. */
   expect(pkg.manifest.ext_lautstark_hold_time_ms).toBe(400);
   expect(pkg.manifest.ext_lautstark_release_time_ms).toBe(800);
 });
 
 test("the modes are the same three the tablet offers", async ({ page }) => {
-  /* The whole reason this panel changed shape. The viewer names what a package
-   * asks for by matching it against its own three modes; a value it cannot
-   * match it has to describe some other way, and a value it matches to the
-   * *wrong* mode it reports confidently and wrongly. Keeping one vocabulary is
-   * what makes that matching exact rather than a guess.
-   *
-   * The pairs below are PressMode in vorlaut-app. If either side moves without
-   * the other, this fails - which is the point of asserting them here rather
-   * than trusting two files in two repositories to be read together.
+  /* The viewer names what a package asks for by matching it against its own
+   * three modes. The pairs below are PressMode in vorlaut-app; if either side
+   * moves without the other, this fails.
    *
    * Three exports in one test, and an export encodes every clip in the
-   * Sammlung. It fits the ordinary budget alone and runs out of it under a full
-   * parallel suite, which makes it a slow test rather than a flaky one - so it
-   * says so, rather than being thinned out. What would have to go to make it
-   * quick is one of the three modes, and then it stops asserting what it is
-   * named after. */
+   * Sammlung - a slow test rather than a flaky one, so it says so. */
   test.slow();
   await standIn(page);
   await build(page);
-  const card = await openAccess(page);
 
   for (const [key, hold, release] of [
     ["ui.app_press_at_once", undefined, undefined],
     ["ui.app_press_once", undefined, 600],
     ["ui.app_press_held", 400, 800],
   ] as const) {
+    const card = await openAccess(page);
     await card.locator("b").filter({ hasText: label(key) }).click();
-    await expect(page.locator("#collectionAccessState")).toHaveText(label(key));
-    await page.locator("#collectionSheetClose").click();
-    await expect(page.locator("#collectionSheet")).toBeHidden();
-
-    await exportPackage(page);
-    const asked = sheet(page, "ui.package_title");
-    await expect(asked).toBeVisible();
-    const download = await savePackage(asked);
-    const { pkg } = readPackage(new Uint8Array(readFileSync((await download.path())!)));
+    const pkg = await writtenPackage(page);
     expect(pkg.manifest.ext_lautstark_hold_time_ms).toBe(hold);
     expect(pkg.manifest.ext_lautstark_release_time_ms).toBe(release);
-
-    await openAccess(page);
   }
-  await page.locator("#collectionSheetClose").click();
 });
 
 test("a Sammlung nobody has set a timing on carries neither field",
   async ({ page }) => {
     // §4.1: 0 is off and absent means 0, so an untouched Sammlung must not
-    // export two zeroes - a package asserting the absence of something it never
-    // had is a package that has an opinion it was never given.
+    // export two zeroes.
     await standIn(page);
     await build(page);
 
-    await exportPackage(page);
-    const asked = sheet(page, "ui.package_title");
-    await expect(asked).toBeVisible();
-    const download = await savePackage(asked);
-    const path = await download.path();
-    const { pkg } = readPackage(new Uint8Array(readFileSync(path!)));
-
+    await openExport(page);
+    const pkg = await writtenPackage(page);
     expect("ext_lautstark_hold_time_ms" in pkg.manifest).toBe(false);
     expect("ext_lautstark_release_time_ms" in pkg.manifest).toBe(false);
   });
 
-test("Bedienung and the grid are two panels, not one", async ({ page }) => {
-  // The reason the hook widened to a list. A motor-access setting filed under
-  // a heading that says "Raster" and states a grid size is filed where nobody
-  // looking for it would look, and it would inherit that panel's apply button.
+test("Bedienung is asked in the export, not among the settings", async ({ page }) => {
+  // adr/0028: what only the vorlaut-App reads is asked where its file is
+  // written. The settings keep the grid, which the editor itself draws.
   await standIn(page);
   await build(page);
   await openCollectionSettings(page);
+  await expect(page.locator("#collectionEditorPanel")).toHaveCount(1);
+  await expect(page.locator("#collectionAccessPanel")).toHaveCount(0);
+  await page.locator("#collectionSheetClose").click();
 
-  const grid = page.locator("#collectionEditorPanel");
-  const access = page.locator("#collectionAccessPanel");
-  await expect(grid).toHaveCount(1);
-  await expect(access).toHaveCount(1);
-  /* The headings by where they sit rather than by an id. The folded panel is
-     @lautstark/design/svelte/Panel's, and it offers an id for the <details>
-     and one for the state span and none for the heading - so `<name>Section`
-     is not a name this markup has any more. conventions.md §6.2. */
-  await expect(grid.locator("> summary > .section")).toHaveText(label("ui.app_grid"));
-  await expect(access.locator("> summary > .section")).toHaveText(label("ui.app_press"));
-
-  // One accordion: opening the second folds the first, which is what says they
-  // are siblings in the sheet rather than one panel inside another.
-  await openPanel(page, "#collectionAccessPanel");
-  await expect(access).toHaveAttribute("open", "");
-  await expect(grid).not.toHaveAttribute("open", "");
+  await openAccess(page);
 });
 
 test("the press that applies the grid panel is drawn as its foot",
@@ -1818,7 +1754,7 @@ test("a page is renamed by typing over it, and the start page is a word",
     // is not.
     await goPage(page, "Essen");
     await expect(page.locator(".pagehead__home")).toBeHidden();
-    await expect(page.locator("#appPageStart")).toBeVisible();
+    await pageMenuIs(page, ["ui.app_page_home_set", "ui.app_page_delete"]);
 
     // Renaming is typing. No sheet, no Fertig, and the sidebar row follows.
     await standingOn(page).fill("Mittags");
@@ -1827,13 +1763,11 @@ test("a page is renamed by typing over it, and the start page is a word",
 
     // Making it the start page moves the house here and takes the offer away,
     // because on the start page it would be a button that does nothing.
-    await page.locator("#appPageStart").click();
+    await pickPageMenu(page, "ui.app_page_home_set");
     await expect(page.locator(".pagehead__home")).toBeVisible();
-    await expect(page.locator("#appPageStart")).toBeHidden();
+    await pageMenuIs(page, ["ui.app_page_delete"]);
     await expect(pageRow(page, "Mittags").locator(".pagelist__home")).toHaveCount(1);
 
-    // And deleting is still a question, wherever it is pressed from.
-    await expect(page.locator("#appPageDelete")).toBeVisible();
   });
 
 test("a crossed-out picture is its own picture in the package", async ({ page }) => {

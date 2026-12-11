@@ -45,11 +45,9 @@ and are only repeated here where the editor narrows them.
 
 ## What a Taste does
 
-Today the word **Wort** means two different presses: on the DIY-Talker the
-word is said, and in the vorlaut-App it goes into the Satzleiste. The names
-below are **proposed, not yet decided**: they would change labels in both
-editors. Until they are decided, the interface keeps today's words, which the
-table gives as „was …“.
+The word **Wort** used to mean two different presses: on the DIY-Talker the
+word was said, and in the vorlaut-App it went into the Satzleiste. These names
+replace it in both editors (decided 2026-12-11); „was …“ gives the old label.
 
 | German | Code | Means | DIY-Talker | vorlaut-App | MetaTalk |
 | --- | --- | --- | --- | --- | --- |

@@ -21,6 +21,8 @@
   import { askDelete } from "./pageHead.js";
   import { at, board, commit, page, render } from "./standing.svelte.js";
   import { offers } from "../core/targets.js";
+  import Overflow from "@lautstark/design/svelte/Overflow";
+  import type { AddItem } from "@lautstark/design/menu";
 
   let { found }: { found: Set<string> } = $props();
 
@@ -80,6 +82,19 @@
   function written(value: string): void {
     page().name = value;
   }
+  /* What can be done to this page, behind one ⋯ rather than as buttons in a
+     row beside its name: two or three words in a row read as one more line of
+     the page, and the delete was the loudest of them. The same shape as the
+     Sammlung's ⋯ above (conventions.md §3.6) - acts first, the delete last.
+     "Zur Startseite machen" only where the Ziel lets the editor choose the
+     page a device opens on (core/targets.ts), and not on the page already
+     chosen. */
+  function pageMenu(add: AddItem): void {
+    if (!isHome && offers(board()).choosesHome) {
+      add(t("ui.app_page_home_set"), () => { board().home = page().id; commit(); });
+    }
+    add(t("ui.app_page_delete"), () => { void askDelete(page()); }, { danger: true });
+  }
 </script>
 
-<div class="pagehead"><span class="pagehead__home" id="appPageHome" hidden={!isHome} title={t("ui.app_page_home")}>⌂</span><TitleField id="appPageName" class="pagehead__name" label={t("ui.app_page_name")} placeholder={t("ui.app_page_n", { n: position })} value={named} select={false} write={written} oninput={(e) => typed(e.currentTarget.value)} {caret} /><span class="pagehead__warn" id="appPageWarn" hidden={reachableHere} title={t("ui.app_page_unreachable")}>⚠</span><button class="pagehead__act" id="appPageStart" type="button" hidden={isHome || !offers(board()).choosesHome} onclick={() => { board().home = page().id; commit(); }}>{t("ui.app_page_home_set")}</button><button class="pagehead__del" id="appPageDelete" type="button" onclick={() => { void askDelete(page()); }}>{t("ui.app_page_delete")}</button></div>
+<div class="pagehead"><span class="pagehead__home" id="appPageHome" hidden={!isHome} title={t("ui.app_page_home")}>⌂</span><TitleField id="appPageName" class="pagehead__name" label={t("ui.app_page_name")} placeholder={t("ui.app_page_n", { n: position })} value={named} select={false} write={written} oninput={(e) => typed(e.currentTarget.value)} {caret} /><span class="pagehead__warn" id="appPageWarn" hidden={reachableHere} title={t("ui.app_page_unreachable")}>⚠</span><Overflow id="appPageMenu" label={t("ui.app_page_menu")} build={pageMenu} /></div>

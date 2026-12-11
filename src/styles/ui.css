@@ -896,26 +896,11 @@ dl.transfer dd { margin: 0; font-size: 14px; }
 }
 .pagehead__name:hover { background: var(--surface-2); }
 .pagehead__name:focus { outline: 2px solid var(--accent); outline-offset: 0; }
-/* Both acts sit at the right end, quiet, and exactly one of them is ever
-   drawn beside the other: "make this the start page" is hidden on the page
-   that already is one, where the house at the left says so instead. */
-.pagehead__act, .pagehead__del {
-  flex: none; margin-left: auto;
-  border: 0; background: none; color: var(--text-faint);
-  font: inherit; font-size: 12.5px; padding: 5px 8px;
-  border-radius: var(--radius-item, 7px); cursor: pointer;
-}
-/* `+` matches a hidden sibling too - it is still in the markup - so the second
-   act would lose its auto margin and sit against the name on every page that
-   is the start page. Only a drawn one counts. */
-.pagehead__act:not([hidden]) + .pagehead__del { margin-left: 0; }
-.pagehead__act[hidden], .pagehead__del[hidden] { display: none; }
-.pagehead__act:hover { background: var(--surface-2); color: var(--text); }
-/* Delete is the one act here with no way back, and it is on screen rather than
-   two presses deep now that the page's menu is gone. It stays the quietest
-   thing on the line until it is reached for, and the question in front of it
-   still counts what leads here - see askDelete(). */
-.pagehead__del:hover { background: var(--danger-soft); color: var(--danger); }
+/* The page's ⋯, right after its name: what can be done to this page, behind
+   one quiet glyph rather than as a row of words (PageHead.svelte). The
+   delete is inside it now, and its question still counts what leads here -
+   see askDelete(). */
+.pagehead .menu-anchor { flex: none; }
 
 /* One line of numbers, each of which unfolds. A sentence, not a toolbar: the
    separator is a middot and nothing here has a fill, because a row of boxes
@@ -1719,29 +1704,15 @@ dialog.sheet--choices > .body { display: grid; gap: 14px; }
 }
 .btn.choice[aria-pressed="true"]:hover { background: var(--accent-soft); }
 
-/* The card the Sammlung is actually for, which is the one thing this sheet
-   leads with. It used to open by asking what the file was for, over three
-   equal cards, and every Sammlung had already answered that when it was made -
-   collections.ts's exportsFor() reads the answer.
-
-   Marked the way the card in force is marked next door, and deliberately not
-   by the same selector. §4.3's accent tint means "this one", which is exactly
-   what is being said - but aria-pressed says "held down", and these cards
-   fire. A button claiming a state it never keeps reads worse aloud than one
-   claiming nothing, which is the rule the export cards already followed by
-   carrying no aria-pressed at all. So the tint is a class and the semantics
-   stay empty.
-
-   Border and tint rather than the filled .btn.primary: the sentence under the
-   heading is var(--text-dim), which is measured against this surface and
-   against --accent-soft (the pressed card next door already sets it on that
-   tint) and not against --accent. A filled lead card would take the half that
-   makes the choice down to whatever --text-dim happens to be over the accent,
-   which is the shape 2.48:1 arrived in. */
-.btn.choice--lead {
-  border-color: var(--accent); background: var(--accent-soft);
-}
-.btn.choice--lead:hover:not(:disabled) { background: var(--accent-soft); }
+/* The device the Sammlung is for, which the export sheet leads with: a
+   heading, what the file becomes there, that device's own options, and one
+   filled button (ExportChoiceBody.svelte). It was a tinted card that fired on
+   a press; a card cannot hold options, and a radio inside a button is not a
+   control anybody can use. The heading takes the sheet's grid gap like
+   everything else in it, so it carries no margin of its own. */
+.export__for { margin: 0; font-size: 15px; font-weight: 600; }
+.export__for + .note { margin-top: -8px; }
+.export__options { display: grid; gap: 8px; }
 
 /* And what is left, folded. design's own .panel, so the fold costs no
    JavaScript of ours - see components.css, which owns the hairline, the

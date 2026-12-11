@@ -639,10 +639,6 @@ export interface SheetPanel {
   section: () => string;
   state: () => string;
   body: Component<Record<string, never>>;
-  /** Whether the open Sammlung's Ziel has this panel at all. Asked each time
-   *  the sheet is drawn, because two Ziele share one editor and switching
-   *  between them does not hand the shell a new list. Absent is always. */
-  shown?: () => boolean;
 }
 
 let panels = $state.raw<SheetPanel[]>([]);
@@ -651,8 +647,7 @@ export function collectionSheetPanel(list: SheetPanel[] | null): void {
   panels = list ?? [];
 }
 
-export const editorPanels = (): SheetPanel[] =>
-  panels.filter((one) => one.shown?.() ?? true);
+export const editorPanels = (): SheetPanel[] => panels;
 
 /** Whether the talker's language panel is drawn at all.
  *
