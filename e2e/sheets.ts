@@ -48,6 +48,27 @@ export async function pickFromMenu(page: Page, key: string): Promise<void> {
   await page.locator('[role="menuitem"]', { hasText: label(key) }).click();
 }
 
+/** What the page's own ⋯ offers, read and then closed again. */
+export async function pageMenuEntries(page: Page): Promise<string[]> {
+  await page.locator("#appPageMenu").click();
+  const entries = await page.locator('[role="menuitem"]').allTextContents();
+  await page.keyboard.press("Escape");
+  return entries.map((one) => one.trim());
+}
+
+/** The page's ⋯ holds exactly these entries, in this order. */
+export async function pageMenuIs(page: Page, keys: string[]): Promise<void> {
+  const entries = await pageMenuEntries(page);
+  expect(entries).toHaveLength(keys.length);
+  keys.forEach((key, at) => expect(entries[at]).toMatch(label(key)));
+}
+
+/** One entry of the page's own ⋯ - what can be done to this page. */
+export async function pickPageMenu(page: Page, key: string): Promise<void> {
+  await page.locator("#appPageMenu").click();
+  await page.locator('[role="menuitem"]', { hasText: label(key) }).click();
+}
+
 /** One export of a talker Sammlung, from that entry and then from its card.
  *
  * Two presses rather than one since the three entries became one: the menu
@@ -72,8 +93,15 @@ export async function pickFromMenu(page: Page, key: string): Promise<void> {
  * exportForTalker() below is that wait for the talker's card.
  */
 export async function pickExport(page: Page, which: string): Promise<void> {
-  await pickFromMenu(page, "ui.collection_export");
+  await closeSheets(page);
+  await page.locator("#collectionExport").click();
   const choice = page.locator("dialog.sheet--choices");
+  await expect(choice).toBeVisible();
+  // The device this Sammlung is for leads, with one button of its own.
+  if (label(`ui.collection_export_for_${which}`).test((await choice.locator("#exportFor").textContent()) ?? "")) {
+    await choice.locator("#exportLead").click();
+    return;
+  }
   const fold = choice.locator("details.panel");
   if (await fold.count() && (await fold.getAttribute("open")) === null) {
     await fold.locator("> summary").click();

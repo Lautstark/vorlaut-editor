@@ -1,7 +1,9 @@
 /* Exporting the open Sammlung: one entry, the doors behind it, and the one
  * this Sammlung is for. The writers are in shell/packageExport.svelte.ts and behind
  * it; this decides only which of them are offered. */
+import type { Component } from "svelte";
 import { openParts } from "./parts.js";
+import ExportTalkerOptions from "./ExportTalkerOptions.svelte";
 import ExportChoiceBody from "./ExportChoiceBody.svelte";
 import { openDeviceExport, openPackageExport } from "./packageExport.svelte.js";
 import { state } from "../core/state.js";
@@ -9,6 +11,7 @@ import { saveNow } from "../core/save.js";
 import { t } from "../core/texts.js";
 import { reason } from "../core/errors.js";
 import { targetOf } from "../core/targets.js";
+import type { Target } from "../core/types.js";
 import type { AppLayout, Layout } from "../core/types.js";
 import { exportVocabulary } from "../backend/index.js";
 import { MetaTalkRefused, vocabularyFileName } from "../data/metatalk.js";
@@ -131,22 +134,43 @@ function exportsFor(layout: Layout): { lead: ExportDoor; otherwise: ExportDoor[]
 export interface ExportChoice {
   lead: ExportDoor;
   otherwise: ExportDoor[];
+  /** What the device this Sammlung is for asks before its file is written, or
+   *  null where it asks nothing (MetaTalk). Drawn above the lead's button. */
+  options: Component<Record<string, never>> | null;
   take(door: ExportDoor): void;
+}
+
+/** The vorlaut-App's options, which are the tablet editor's to draw - the
+ * shell may not import that directory. Handed over the way
+ * collectionSheetPanel() hands the grid panel, and taken back the same way. */
+let appOptions: Component<Record<string, never>> | null = null;
+
+export function collectionExportOptions(draw: Component<Record<string, never>> | null): void {
+  appOptions = draw;
+}
+
+/** Per Ziel, what its export asks. MetaTalk asks nothing: the iPad sets its
+ *  own voice and its own timings. */
+function optionsFor(target: Target): Component<Record<string, never>> | null {
+  switch (target) {
+    case "diy": return ExportTalkerOptions;
+    case "app": return appOptions;
+    default: return null;
+  }
 }
 
 export function chooseExport(): void {
   if (!haveCurrent()) return;
 
   const offered = exportsFor(state.layout);
-  /* One door is not a choice, and a sheet asking which of one is a press
-   * spent on nothing. A tablet Sammlung goes straight through to its own
-   * export - which still opens the sheet that names it and asks before
-   * anything is synthesised, so nothing here skips a confirmation. */
-  if (!offered.otherwise.length) { offered.lead.run(); return; }
-
+  /* The same sheet for every Ziel, a tablet Sammlung's included: it used to
+   * go straight through, because one door is not a choice - but the sheet is
+   * where the device's own options are now (adr/0028), and a flow that looks
+   * different for each Ziel was the thing that had to go. */
   const choice: ExportChoice = {
     lead: offered.lead,
     otherwise: offered.otherwise,
+    options: optionsFor(targetOf(state.layout)),
     take(door) { sheet.close(); door.run(); },
   };
 

@@ -17,6 +17,7 @@
   import { useStatus } from "./dom.js";
   import { useHeadHole } from "./holes.js";
   import { collectionMenu, writeName } from "./collections.js";
+  import { chooseExport } from "./collectionExport.js";
   import { nameCaret, nameOff, namePlaceholder, nameShown } from "./nameField.svelte.js";
 
   let line: HTMLElement;
@@ -70,5 +71,12 @@
        press-outside listener after the list is open, and that listener already
        leaves a click inside a `.menu-anchor` alone. The other three triggers
        in this product never had it. -->
+  <!-- conventions.md §3.3's third slot: the one act on the whole Sammlung,
+       which here is getting it onto the device it is for. It was the first
+       entry of the ⋯ below, and is pressed far more often than anything left
+       in there (adr/0028; docs/glossary.md, "Exportieren"). The editor's own
+       slot above stays empty and stays, for the reason holes.ts gives. -->
+  <button type="button" class="btn" id="collectionExport" disabled={nameOff()}
+          onclick={() => chooseExport()}>{t("ui.collection_export_button")}</button>
   <Overflow id="collectionMenu" label={t("ui.collection_menu")} build={collectionMenu} />
 </div>

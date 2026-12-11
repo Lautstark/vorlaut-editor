@@ -14,7 +14,6 @@ import { board } from "./standing.svelte.js";
 import { offers } from "../core/targets.js";
 import type { SheetPanel } from "../shell/voices.svelte.js";
 import GridPanel from "./GridPanel.svelte";
-import AccessPanel from "./AccessPanel.svelte";
 
 /**
  * The three ways a board can answer a touch, and the two milliseconds each one
@@ -68,9 +67,8 @@ export const pressNote = (key: string): string =>
   : key === "once" ? t("ui.app_press_once_note")
   : t("ui.app_press_held_note");
 
-/** The two panels, in the order they are drawn: the grid first, because it is
- *  what somebody opens this sheet for, and Bedienung is set once for a user and
- *  then left alone. */
+/** The one panel this editor adds to the Sammlung's sheet: the grid. Bedienung
+ *  was the second, and is asked in the export now (editor.ts, adr/0028). */
 export const sheetPanels = (): SheetPanel[] => [
   {
     name: "collectionEditor",
@@ -84,23 +82,5 @@ export const sheetPanels = (): SheetPanel[] => [
       ? `${board().grid.rows} × ${board().grid.columns}`
       : t("ui.app_grid_fixed_state", { rows: board().grid.rows, cols: board().grid.columns }),
     body: GridPanel,
-  },
-  {
-    name: "collectionAccess",
-    section: () => t("ui.app_press"),
-    /* The mode's own name, or - for a layout carrying values no mode has - the
-       two numbers, because naming the nearest mode would be telling somebody
-       their board does something it does not. */
-    state: () => {
-      const layout = board();
-      const now = pressModeOf(layout);
-      return now !== null
-        ? pressName(now)
-        : t("ui.app_press_own", { hold: layout.holdTimeMs ?? 0,
-                                  release: layout.releaseTimeMs ?? 0 });
-    },
-    body: AccessPanel,
-    // The vorlaut-App reads the press timings and nothing else does.
-    shown: () => offers(board()).press,
   },
 ];

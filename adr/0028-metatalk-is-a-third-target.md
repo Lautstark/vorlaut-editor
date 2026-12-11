@@ -102,10 +102,34 @@ there is no second reader of `layout.json` to protect.
   as the family's own, because the package holds them as pixels.
 - The words are in [docs/glossary.md](../docs/glossary.md).
 
+## Where the controls sit
+
+Decided after the rest, and built on top of it:
+
+- **The work head** reads `name · status · Exportieren · ⋯`. Exporting is the
+  third slot's one whole-Sammlung act
+  ([conventions §3.3](https://github.com/Lautstark/design/blob/main/docs/conventions.md)).
+  The `⋯` keeps the Sammlung's settings and its delete.
+  That diverges from §3.6, which puts the export first in the `⋯`: it was the
+  entry used most, one press deeper than anything else on the line.
+- **A page's acts** sit behind its own `⋯` beside its name: making it the
+  start page (where the Ziel lets the editor choose) and deleting it. They
+  were words in a row at the end of the page's head.
+- **One export sheet for every Ziel.** At the top, the device the Sammlung is
+  for, what its file becomes there, the options that device reads, and one
+  button. Under a fold, „In ein anderes Format“, each card saying what is
+  lost on the way. The options are those no editor needs:
+  - DIY-Talker: how long it waits before it sleeps
+    (`sleep_timeout_seconds`, read by the device all along and settable
+    nowhere until now).
+  - vorlaut-App: Bedienung, moved out of the Sammlung's settings.
+  - MetaTalk: nothing; the iPad sets its own voice and timings.
+
+  The talker's menu language stays among the settings: it is also the
+  language that picks the Sammlung's voice while none is chosen, so it is
+  not only the device's.
+
 ## Not decided here
 
-- **Where the controls sit:** the work head, the page's `⋯` and the export
-  dialog. That touches the family's rules for the work head and the `⋯`
-  ([conventions §3.3, §3.6](https://github.com/Lautstark/design/blob/main/docs/conventions.md)).
 - **Exporting single Seiten as a MetaTalk Seitenpaket.** That waits for one
   import on the iPad.

@@ -54,7 +54,6 @@
     chooseCollectionLanguage, chooseSymbolSource, chooseVoice,
     chosenVoiceName, closeCollectionSettings,
     collectionEpoch, collectionLanguageCode, collectionLanguageName, collectionSheetOpen,
-    type SheetPanel,
     deviceLanguages, deviceLanguageShown, editorPanels, hearVoice,
     pickableVoices, reconnectSymbolFolder,
     symbolSourceChosen, symbolSourceSleeping, tickedVoice, voiceEmpty,
@@ -76,19 +75,7 @@
     return LANG === "en" ? "en" : "de";
   });
 
-  /* Read again each time the sheet opens: whether a panel is there is a fact
-     about the Ziel (SheetPanel.shown), and the vorlaut-App and MetaTalk share
-     one editor, so going from one to the other hands over no new list.
-     The same array back while the same panels are shown: the arrival fold
-     below reads this list, and a fresh array on every commit re-ran it and
-     folded the panel somebody was choosing in. */
-  let lastPanels: SheetPanel[] = [];
-  const panels = $derived.by(() => {
-    collectionEpoch();
-    const next = editorPanels();
-    const same = next.length === lastPanels.length && next.every((one, at) => one === lastPanels[at]);
-    return same ? lastPanels : (lastPanels = next);
-  });
+  const panels = $derived(editorPanels());
 
   /* Whether the talker's language panel is drawn, as an answer rather than a
      call. deviceLanguageShown() is isGrid(live()), and live() is the note that

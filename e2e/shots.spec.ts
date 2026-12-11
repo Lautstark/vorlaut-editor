@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { LANGUAGES, TEXTS } from "../src/core/boot_data.js";
 import { PAGE_KEY, key, keySheet, pageMore, press, put, setCard } from "./diy.js";
+import { pickPageMenu } from "./sheets.js";
 
 /* Not a test. A camera.
  *
@@ -155,7 +156,7 @@ test("the tablet editor, four states", async ({ page }) => {
   await page.keyboard.press("Escape");
   await expect(open).toBeHidden();
 
-  await page.locator("#appPageDelete").click();
+  await pickPageMenu(page, "ui.app_page_delete");
   await expect(page.locator("dialog[open]")).toHaveCount(1);
   await shot(page, "app-4-delete");
 });

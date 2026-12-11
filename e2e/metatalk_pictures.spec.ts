@@ -5,7 +5,7 @@ import { dirname, join } from "node:path";
 import { readZip, zipBytes } from "../src/data/zip.js";
 import { PACKAGE_INFO } from "../src/data/metatalk.js";
 import { label } from "./diy.js";
-import { openCollectionSettings, openPanel, pickExport } from "./sheets.js";
+import { openCollectionSettings, openPanel, pageMenuIs, pickExport } from "./sheets.js";
 
 /* A key's own picture goes to MetaTalk as a 133x111 PNG on white, whatever it
  * was kept as.
@@ -179,5 +179,10 @@ test("a MetaTalk Sammlung offers only what MetaTalk reads", async ({ page }) => 
   await expect(page.locator("#voicePanel > summary .section")).toHaveText(label("ui.voice_preview"));
   await page.locator("#collectionSheetClose").click();
 
-  await expect(page.locator("#appPageStart")).toBeHidden();
+  await pageMenuIs(page, ["ui.app_page_delete"]);
+
+  // And its export asks nothing: the iPad sets its own voice and timings.
+  await page.locator("#collectionExport").click();
+  await expect(page.locator("#exportFor")).toHaveText(label("ui.collection_export_for_metatalk"));
+  await expect(page.locator(".export__options")).toHaveCount(0);
 });

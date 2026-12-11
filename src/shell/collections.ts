@@ -56,7 +56,6 @@ import { load, saveNow } from "../core/save.js";
 import { t } from "../core/texts.js";
 import { isGrid } from "../core/types.js";
 import type { Layout } from "../core/types.js";
-import { chooseExport } from "./collectionExport.js";
 import { defaultName, held, nameOf, usePaint } from "./openCollection.js";
 import { showName } from "./nameField.svelte.js";
 import { closeOnPick, restoreColumn } from "./sidebar.svelte.js";
@@ -486,29 +485,10 @@ export function wireCollections(): void {
  *  that draws the ⋯, because the entries are the shell's and the button is the
  *  work head's. */
 export function collectionMenu(add: AddItem): void {
-  /* One export, whatever kind of Sammlung this is.
-   *
-   * This was three entries until adr/0011's last open point was done - one per
-   * file - and they read as three acts when they are three shapes of one. What
-   * a person has is a Sammlung and something to put it on, so the menu says the
-   * act and chooseExport() leads with the one this Sammlung is for. The three
-   * writers behind it are untouched and stay untouched: exchange/SPEC.md §5.2
-   * is a licence rather than a preference, and adr/0010 says what merging them
-   * would cost.
-   *
-   * **On a tablet Sammlung too, and that entry moved here to say so.** It used
-   * to come up a few lines down through extras?.(), added by editor-app under
-   * this very label, because the sheet behind this entry was a question a
-   * tablet Sammlung had no business being asked - it can only be written one
-   * way. That is still true and is now said in one place: exportsFor() holds
-   * which doors each target has, chooseExport() does not ask where there is
-   * nothing to ask, and a tablet Sammlung goes from this entry straight into
-   * its package the way it always did.
-   *
-   * What a tablet Sammlung must still not be offered is unchanged, and
-   * exportsFor() is where it is argued: the talker's export refuses it and the
-   * document export writes an empty file, so neither is a card. */
-  add(t("ui.collection_export"), () => { chooseExport(); });
+  /* No export in here any more: it is the button beside this menu, in the
+   * work head's third slot (conventions.md §3.3), because it is the act on a
+   * Sammlung somebody comes back for. What is left is what a Sammlung is set
+   * to and its delete - adr/0028. */
   /* Whatever act the editor on screen has to add, which is none either way as
    * things stand.
    *
