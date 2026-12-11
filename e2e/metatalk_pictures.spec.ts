@@ -186,3 +186,25 @@ test("a MetaTalk Sammlung offers only what MetaTalk reads", async ({ page }) => 
   await expect(page.locator("#exportFor")).toHaveText(label("ui.collection_export_for_metatalk"));
   await expect(page.locator(".export__options")).toHaveCount(0);
 });
+
+/* The third card of "+ Neue Sammlung" (adr/0028). A MetaTalk Sammlung is
+ * never made empty, so the card's button is the file picker, and the
+ * vocabulary that comes in is the new Sammlung. */
+test("a MetaTalk Sammlung is made from its vocabulary, out of the new-Sammlung card", async ({ page }) => {
+  page.on("pageerror", (error) => { throw error; });
+  await page.goto("./");
+  const file = test.info().outputPath("Fotos.4x7.mt40");
+  writeFileSync(file, await vocabulary());
+
+  await page.locator("#collectionNew").click();
+  const asked = page.locator("dialog[open]");
+  await asked.locator("#collectionTarget-metatalk").click();
+  const go = asked.getByRole("button", { name: label("ui.collection_target_metatalk_go") });
+  const [chooser] = await Promise.all([page.waitForEvent("filechooser"), go.click()]);
+  await expect(asked).toHaveCount(0);
+  await chooser.setFiles(file);
+
+  await expect(page.locator("#appGrid .cell")).toHaveCount(28);
+  await expect(page.locator(".collections__sub", { hasText: "MetaTalk" }))
+    .toHaveText(label("ui.collection_row_metatalk", { rows: 4, columns: 7 }));
+});

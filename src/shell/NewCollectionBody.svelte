@@ -17,10 +17,12 @@
   let { s }: { s: Asking } = $props();
 </script>
 
-<!-- The tablet first. See the head of askTarget(): this order is the answer to
+<!-- MetaTalk last: it is the one a Sammlung is not built up from nothing
+     for - its card leads to the file a vocabulary comes in (adr/0028).
+     The tablet first. See the head of askTarget(): this order is the answer to
      "what is somebody most likely making", not the order the two editors were
      written in. -->
-{#each ["app", "diy"] as const as one (one)}<button class="btn choice" type="button" aria-pressed={s.target === one} onclick={() => s.pick(one as Target)}><strong>{t(one === "app" ? "ui.collection_target_app" : "ui.collection_target_diy")}</strong><span>{t(one === "app" ? "ui.collection_target_app_note" : "ui.collection_target_diy_note")}</span></button>{/each}
+{#each ["app", "diy", "metatalk"] as const as one (one)}<button class="btn choice" type="button" id="collectionTarget-{one}" aria-pressed={s.target === one} onclick={() => s.pick(one as Target)}><strong>{t(`ui.collection_target_${one}`)}</strong><span>{t(`ui.collection_target_${one}_note`)}</span></button>{/each}
 
 <!-- How much fits on a page, asked only of the target that has pages. Beside
      the choice rather than after the Sammlung exists, because it is the one
