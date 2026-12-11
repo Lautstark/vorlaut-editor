@@ -1340,6 +1340,22 @@ async function drawnForKey(blob: Blob): Promise<Uint8Array<ArrayBuffer> | null> 
  * they are METACOM and as files beside the key otherwise; `missing` counts the
  * ones that could be neither, for the same reason exportAppPackage() counts.
  */
+/** Some Seiten of the open MetaTalk Sammlung as a page package. */
+export async function exportPagePackage(pageIds: readonly string[]): Promise<{ blob: Blob; missing: number }> {
+  const layout = (await store.readLayout()).layout;
+  if (!layout || !isGrid(layout)) {
+    throw new metatalk.MetaTalkRefused("not-from-metatalk", "this is not a tablet Sammlung");
+  }
+  const written = await metatalk.writePagePackage(layout, pageIds, async (reference) => {
+    const bytes = await sourceBytes(reference);
+    return bytes && await keyPicture(bytes);
+  });
+  return {
+    blob: new Blob([await zipBytes(written.members)], { type: "application/zip" }),
+    missing: written.missing,
+  };
+}
+
 export async function exportVocabulary(name: string): Promise<{ blob: Blob; missing: number }> {
   const layout = (await store.readLayout()).layout;
   if (!layout || !isGrid(layout)) {

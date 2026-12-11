@@ -34,14 +34,13 @@
  *
  * What is here is the list, the name field, opening and deleting one, and the
  * wiring. The four things have their own modules beside this one where they
- * are more than a few lines: collectionNew.svelte.ts makes one, collectionExport.ts
+ * are more than a few lines: collectionNew.svelte.ts makes one, collectionExport.svelte.ts
  * writes one out, sidebar.svelte.ts is the column and the drawer, shell/pieces/Sizes.svelte is
  * the control both the new-Sammlung sheet and the tablet's grid panel draw,
  * and openCollection.ts is what all of them share.
  */
 import { mount, unmount, type Component } from "svelte";
 import { status } from "./dom.js";
-import { type AddItem } from "@lautstark/design/menu";
 import { confirmDialog } from "./dialog.js";
 import { drawCollections } from "@lautstark/design/collections";
 import { reason } from "../core/errors.js";
@@ -50,7 +49,6 @@ import {
   renameCollection, useCollection,
 } from "../backend/index.js";
 import { editorFor, editorOf, FIRST_TARGET } from "../core/editor.js";
-import { openCollectionSettings } from "./voices.svelte.js";
 import { state } from "../core/state.js";
 import { load, saveNow } from "../core/save.js";
 import { t } from "../core/texts.js";
@@ -375,8 +373,11 @@ async function open(id: string): Promise<void> {
  * see into from the sidebar - the row shows a name and a number, and the
  * number is the thing that could change their mind. Closing the dialog any
  * other way deletes nothing.
+ *
+ * Pressed from the foot of the Sammlung's own settings sheet, behind the gear
+ * in the work head (adr/0028).
  */
-async function remove(): Promise<void> {
+export async function remove(): Promise<void> {
   const { collections, current: id } = held.list;
   if (!id) return;
   const at = collections.findIndex((one) => one.id === id);
@@ -412,28 +413,6 @@ async function remove(): Promise<void> {
 
 /* --- Wiring ------------------------------------------------------------------ */
 
-/** Entries the editor on screen adds to the menu beside the Sammlung's name.
- *
- * The menu is the shell's - it acts on the Sammlung, which is the shell's
- * level - but not everything that acts on one is: writing a talker's build
- * into a folder is editor-diy's, and the shell may not import an editor
- * (tests/unit/layers.test.ts), so the editor hands its entries in instead.
- *
- * This carried the tablet's grid card as well until the grid became a panel in
- * the Sammlung's own sheet - which is the same hand-over one floor along, and
- * voices.svelte.ts's collectionSheetPanel() is where it is now. What is left here is
- * an act rather than a setting, which is what this menu is for.
- *
- * Registered by an editor's wire() and taken back by the teardown it answers
- * with, for the reason EditorHalf.wire() gives: the shell outlives every
- * editor, so anything left behind here would draw a tablet's entry over a
- * talker Sammlung and reach for elements that are no longer in the page.
- */
-let extras: ((add: AddItem) => void) | null = null;
-
-export function collectionMenuExtras(build: ((add: AddItem) => void) | null): void {
-  extras = build;
-}
 
 /**
  * The list of pages an editor draws under the open Sammlung's row.
@@ -481,37 +460,3 @@ export function wireCollections(): void {
   restoreColumn();
 }
 
-/** The menu beside the Sammlung's name. Handed to menuOn() by the component
- *  that draws the ⋯, because the entries are the shell's and the button is the
- *  work head's. */
-export function collectionMenu(add: AddItem): void {
-  /* No export in here any more: it is the button beside this menu, in the
-   * work head's third slot (conventions.md §3.3), because it is the act on a
-   * Sammlung somebody comes back for. What is left is what a Sammlung is set
-   * to and its delete - adr/0028. */
-  /* Whatever act the editor on screen has to add, which is none either way as
-   * things stand.
-   *
-   * A talker used to add the build written into a folder; that went with the
-   * build (adr/0011). A tablet used to add the package export; that is the
-   * entry above now, for the reason it gives. The hook stays because the shell
-   * outliving every editor is the thing it is for - the same bargain
-   * collectionPages() and collectionSheetPanel() make, and both of those still
-   * have a caller.
-   *
-   * The grid used to be here too and was the one entry in this menu that was a
-   * setting rather than an act. It is in the settings sheet now, behind the
-   * same ⋯, which is what the entry below opens. */
-  extras?.(add);
-  /* Then what this Sammlung is set to, rather than what can be done with it:
-   * the voice it speaks in, the grid a tablet's pages are on, and - on a
-   * talker - the language the device shows its own menu in. All of them are
-   * layout.json fields and all travel in an export.
-   *
-   * Below the acts and above the delete. The delete stays last wherever it
-   * appears; everything else in this menu reads as "with this Sammlung, do X"
-   * and this one reads as "about this Sammlung", which is the weaker claim and
-   * so goes second. */
-  add(t("ui.collection_settings"), () => { void openCollectionSettings(); });
-  add(t("ui.collection_delete"), () => { void remove(); }, { danger: true });
-}

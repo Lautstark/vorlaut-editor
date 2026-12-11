@@ -5,7 +5,7 @@ import { dirname, join } from "node:path";
 import { readZip, zipBytes } from "../src/data/zip.js";
 import { PACKAGE_INFO } from "../src/data/metatalk.js";
 import { label } from "./diy.js";
-import { openCollectionSettings, openPanel, pageMenuIs, pickExport } from "./sheets.js";
+import { openCollectionSettings, openPanel, pageMenuIs, pickExport, pickPageMenu } from "./sheets.js";
 
 /* A key's own picture goes to MetaTalk as a 133x111 PNG on white, whatever it
  * was kept as.
@@ -179,12 +179,15 @@ test("a MetaTalk Sammlung offers only what MetaTalk reads", async ({ page }) => 
   await expect(page.locator("#voicePanel > summary .section")).toHaveText(label("ui.voice_preview"));
   await page.locator("#collectionSheetClose").click();
 
-  await pageMenuIs(page, ["ui.app_page_delete"]);
+  await pageMenuIs(page, ["ui.app_page_export", "ui.app_page_delete"]);
 
-  // And its export asks nothing: the iPad sets its own voice and timings.
+  // And its export asks only how much: the iPad sets its own voice and
+  // timings, so neither Bedienung nor a sleep time is here.
   await page.locator("#collectionExport").click();
   await expect(page.locator("#exportFor")).toHaveText(label("ui.collection_export_for_metatalk"));
-  await expect(page.locator(".export__options")).toHaveCount(0);
+  await expect(page.locator('input[name="exportScope"][value="all"]')).toBeChecked();
+  await expect(page.locator("#appPressLabel, #talkerSleepLabel")).toHaveCount(0);
+  await expect(page.locator("#exportSend")).toHaveCount(0);
 });
 
 /* The third card of "+ Neue Sammlung" (adr/0028). A MetaTalk Sammlung is
@@ -207,4 +210,37 @@ test("a MetaTalk Sammlung is made from its vocabulary, out of the new-Sammlung c
   await expect(page.locator("#appGrid .cell")).toHaveCount(28);
   await expect(page.locator(".collections__sub", { hasText: "MetaTalk" }))
     .toHaveText(label("ui.collection_row_metatalk", { rows: 4, columns: 7 }));
+});
+
+/* A Seitenpaket from the page's own ⋯ (adr/0028): the export sheet opens on
+ * "Einzelne Seiten" with this page chosen, and Speichern writes a page
+ * package - packageType "page", the page under Package/, no vocabulary. */
+test("one page leaves as a MetaTalk page package, from the page's own menu", async ({ page }) => {
+  page.on("pageerror", (error) => { throw error; });
+  await page.goto("./");
+  const file = test.info().outputPath("Fotos.4x7.mt40");
+  writeFileSync(file, await vocabulary());
+  await page.locator("#boardFile").setInputFiles(file);
+  await expect(page.locator("#appGrid .cell")).toHaveCount(28);
+
+  await pickPageMenu(page, "ui.app_page_export");
+  const asked = page.locator("dialog.sheet--choices");
+  await expect(asked.locator('input[name="exportScope"][value="pages"]')).toBeChecked();
+  await expect(asked.locator("#exportPages .export__chip.on")).toHaveText(["✓ _MAIN"]);
+
+  const [download] = await Promise.all([
+    page.waitForEvent("download", { timeout: 45_000 }),
+    asked.locator("#exportLead").click(),
+  ]);
+  expect(download.suggestedFilename()).toBe("_MAIN.4x7.mt40");
+  const members = await readZip(new Uint8Array(readFileSync(await download.path())));
+  const info = JSON.parse(new TextDecoder().decode(members.get(PACKAGE_INFO)!));
+  expect(info).toMatchObject({ packageType: "page", pageInfos: [{ name: "_MAIN" }] });
+  expect([...members.keys()].some((name) => name.startsWith("Package/Vocab_"))).toBe(false);
+  expect(members.has(`Package/Page_${PAGES.main}/Page.json`)).toBe(true);
+
+  // With nothing chosen there is nothing to save.
+  await pickPageMenu(page, "ui.app_page_export");
+  await asked.locator("#exportPages .export__chip.on").click();
+  await expect(asked.locator("#exportLead")).toBeDisabled();
 });

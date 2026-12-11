@@ -33,21 +33,24 @@ export interface TargetFacts {
   /** Zur Startseite machen. MetaTalk opens on its own page, and nothing in an
    *  .mt40 says which one the editor would have chosen. */
   choosesHome: boolean;
+  /** Single Seiten can leave on their own, as a page package the device adds
+   *  to what it already has. MetaTalk's Seitenpaket alone. */
+  exportsPages: boolean;
 }
 
 export const TARGETS: Readonly<Record<Target, TargetFacts>> = {
   diy: {
     shape: "five", rasterChanges: false, wordClasses: false, press: false,
     negation: true, keyColor: false, speaksWithVoice: true, choosesHome: false,
-  },
+    exportsPages: false },
   app: {
     shape: "grid", rasterChanges: true, wordClasses: true, press: true,
     negation: true, keyColor: false, speaksWithVoice: true, choosesHome: true,
-  },
+    exportsPages: false },
   metatalk: {
     shape: "grid", rasterChanges: false, wordClasses: false, press: false,
     negation: false, keyColor: true, speaksWithVoice: false, choosesHome: false,
-  },
+    exportsPages: true },
 };
 
 /** A layout's Ziel. Absent is the DIY-Talker, for the reason DiyLayout.target

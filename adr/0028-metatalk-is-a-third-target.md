@@ -104,32 +104,39 @@ there is no second reader of `layout.json` to protect.
 
 ## Where the controls sit
 
-Decided after the rest, and built on top of it:
+Built as the mockup agreed in the conversation that decided this had them:
 
-- **The work head** reads `name · status · Exportieren · ⋯`. Exporting is the
-  third slot's one whole-Sammlung act
+- **The work head** reads `name · status · Exportieren · gear`
   ([conventions §3.3](https://github.com/Lautstark/design/blob/main/docs/conventions.md)).
-  The `⋯` keeps the Sammlung's settings and its delete.
-  That diverges from §3.6, which puts the export first in the `⋯`: it was the
-  entry used most, one press deeper than anything else on the line.
-- **A page's acts** sit behind its own `⋯` beside its name: making it the
-  start page (where the Ziel lets the editor choose) and deleting it. They
-  were words in a row at the end of the page's head.
+  The gear opens the Sammlung's settings, and deleting the Sammlung is the
+  last thing in that sheet. There is no `⋯` on the Sammlung any more. That
+  diverges from §3.6, which puts export, settings and delete in a `⋯`.
+- **A page's acts** sit behind its own `⋯` at the right end of its head:
+  making it the start page (where the Ziel lets the editor choose),
+  exporting it (MetaTalk), and deleting it.
 - **One export sheet for every Ziel.** At the top, the device the Sammlung is
-  for, what its file becomes there, the options that device reads, and one
-  button. Under a fold, „In ein anderes Format“, each card saying what is
-  lost on the way. The options are those no editor needs:
+  for and what that device asks; then Speichern, with „An Tablet senden“
+  beside it for the vorlaut-App; then a row „In ein anderes Format“ that
+  opens the other files, each saying what is lost on the way. A press writes
+  at once - the progress sheet no longer asks a second time.
+  - MetaTalk: the whole vocabulary, or single Seiten as a Seitenpaket.
+  - vorlaut-App: Bedienung, moved out of the Sammlung's settings.
   - DIY-Talker: how long it waits before it sleeps
     (`sleep_timeout_seconds`, read by the device all along and settable
     nowhere until now).
-  - vorlaut-App: Bedienung, moved out of the Sammlung's settings.
-  - MetaTalk: nothing; the iPad sets its own voice and timings.
 
   The talker's menu language stays among the settings: it is also the
-  language that picks the Sammlung's voice while none is chosen, so it is
-  not only the device's.
+  language that picks the Sammlung's voice while none is chosen.
+
+## The Seitenpaket
+
+`data/metatalk.ts`'s `writePagePackage()` writes the shape Cidar's own page
+packages have: `packageType: "page"`, a `pageInfos` list, and
+`Package/Page_<id>/Page.json` per page, with no vocabulary folder. Those
+packages carry no photos, so where a key's own picture goes is a guess -
+beside its `Page.json`, as in a vocabulary. The first import on the iPad
+settles it.
 
 ## Not decided here
 
-- **Exporting single Seiten as a MetaTalk Seitenpaket.** That waits for one
-  import on the iPad.
+- Nothing; the Seitenpaket is built, and waits for its first iPad import.

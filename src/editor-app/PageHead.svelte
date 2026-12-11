@@ -22,6 +22,7 @@
   import { at, board, commit, page, render } from "./standing.svelte.js";
   import { offers } from "../core/targets.js";
   import Overflow from "@lautstark/design/svelte/Overflow";
+  import { chooseExport } from "../shell/collectionExport.svelte.js";
   import type { AddItem } from "@lautstark/design/menu";
 
   let { found }: { found: Set<string> } = $props();
@@ -92,6 +93,10 @@
   function pageMenu(add: AddItem): void {
     if (!isHome && offers(board()).choosesHome) {
       add(t("ui.app_page_home_set"), () => { board().home = page().id; commit(); });
+    }
+    // MetaTalk's Seitenpaket: the export sheet, with this page already ticked.
+    if (offers(board()).exportsPages) {
+      add(t("ui.app_page_export"), () => { chooseExport({ pages: [page().id] }); });
     }
     add(t("ui.app_page_delete"), () => { void askDelete(page()); }, { danger: true });
   }

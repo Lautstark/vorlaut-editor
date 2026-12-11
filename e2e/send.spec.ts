@@ -499,12 +499,11 @@ test("no other export has a way to a tablet", async ({ page }) => {
   await standIn(page);
   await ready(page);
 
-  await pickExport(page, "talker");
-  const asked = sheet(page, "ui.device_export_title");
   const [download] = await Promise.all([
     page.waitForEvent("download"),
-    asked.locator("button", { hasText: label("ui.device_export_go") }).click(),
+    pickExport(page, "talker"),
   ]);
+  const asked = sheet(page, "ui.device_export_title");
   expect(download.suggestedFilename()).toMatch(/-device\.obz$/);
 
   // Its own ending, and one way on: the page that takes the file to a talker.

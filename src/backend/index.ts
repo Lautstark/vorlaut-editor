@@ -103,6 +103,7 @@ export {
   // .mt40 the talker iPad imports. Its own door because it is its own format:
   // nothing about it is the exchange format's.
   exportVocabulary,
+  exportPagePackage,
 
 } from "./local.js";
 
