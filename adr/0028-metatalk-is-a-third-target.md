@@ -106,7 +106,9 @@ there is no second reader of `layout.json` to protect.
 
 Built as the mockup agreed in the conversation that decided this had them:
 
-- **The work head** reads `name · status · Exportieren · gear`
+- **The work head** reads `name · status · export glyph · gear`, both quiet
+  icon buttons, named by `ui.collection_export_button` and
+  `ui.collection_settings`
   ([conventions §3.3](https://github.com/Lautstark/design/blob/main/docs/conventions.md)).
   The gear opens the Sammlung's settings, and deleting the Sammlung is the
   last thing in that sheet. There is no `⋯` on the Sammlung any more. That
