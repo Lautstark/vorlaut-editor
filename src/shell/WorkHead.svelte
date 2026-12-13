@@ -77,8 +77,12 @@
        at the foot of that sheet. That is all there is to do with a Sammlung
        here, so the ⋯ that held two entries is gone (adr/0028, and the mockup
        it was agreed from). -->
-  <button type="button" class="btn sm" id="collectionExport" disabled={nameOff()}
-          onclick={() => chooseExport()}>{t("ui.collection_export_button")}</button>
+  <!-- Exportieren as a glyph, the same weight as the gear beside it: the
+       head is the Sammlung's name, and its two acts stay quiet under it.
+       The word is the button's name and its tooltip. -->
+  <button type="button" class="btn quiet icon sm" id="collectionExport" disabled={nameOff()}
+          aria-label={t("ui.collection_export_button")} title={t("ui.collection_export_button")}
+          onclick={() => chooseExport()}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 9h-1a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-8a2 2 0 0 0-2-2h-1"/><path d="M12 14v-11"/><path d="M9 6l3-3l3 3"/></svg></button>
   <button type="button" class="btn quiet icon sm" id="collectionSettings" disabled={nameOff()}
           aria-label={t("ui.collection_settings")} title={t("ui.collection_settings")}
           onclick={() => void openCollectionSettings()}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.3 4.3c.4-1.8 3-1.8 3.4 0a1.7 1.7 0 0 0 2.6 1.1c1.5-.9 3.4.8 2.4 2.4a1.7 1.7 0 0 0 1.1 2.6c1.8.4 1.8 3 0 3.4a1.7 1.7 0 0 0-1.1 2.6c.9 1.5-.8 3.4-2.4 2.4a1.7 1.7 0 0 0-2.6 1.1c-.4 1.8-3 1.8-3.4 0a1.7 1.7 0 0 0-2.6-1.1c-1.5.9-3.4-.8-2.4-2.4a1.7 1.7 0 0 0-1.1-2.6c-1.8-.4-1.8-3 0-3.4a1.7 1.7 0 0 0 1.1-2.6c-.9-1.5.8-3.4 2.4-2.4a1.7 1.7 0 0 0 2.6-1.1z"/><circle cx="12" cy="12" r="3"/></svg></button>

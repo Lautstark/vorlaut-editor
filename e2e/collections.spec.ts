@@ -319,7 +319,7 @@ test("the Sammlung's sheet asks each target what only it can answer",
 test("the work head holds Exportieren and a gear, and the delete is in the settings",
   async ({ page }) => {
     await openCollection(page);
-    await expect(page.locator("#collectionExport")).toHaveText(label("ui.collection_export_button"));
+    await expect(page.locator("#collectionExport")).toHaveAccessibleName(label("ui.collection_export_button"));
     await expect(page.locator("#collectionMenu")).toHaveCount(0);
     await openCollectionSettings(page);
     await expect(page.locator("#collectionDeleteRow")).toBeVisible();
