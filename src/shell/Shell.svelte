@@ -24,6 +24,7 @@
   import { useEditorHole } from "./holes.js";
   import { closeDrawer, columnOpen, drawerOpen, openDrawer, showColumn } from "./sidebar.svelte.js";
   import { HOME_TONES, METATALK_HOME_TONES } from "./homekey.js";
+  import { pageTitle } from "./history.svelte.js";
   import { takeBoardFile, useBoardFile } from "./settings.svelte.js";
   import Sidebar from "./Sidebar.svelte";
   import Scrim from "@lautstark/design/svelte/Scrim";
@@ -58,6 +59,13 @@
   $effect(() => {
     useEditorHole(hole);
     useBoardFile(boardFile);
+  });
+
+  /* What the tab says, and what the browser lists each entry of its history
+     as - so it follows a rename, and holds still while a Sammlung loads. */
+  $effect(() => {
+    const title = pageTitle();
+    if (title !== null) document.title = title;
   });
 
   /* The column's answer, on the element the stylesheet asks about. `.collapsed`

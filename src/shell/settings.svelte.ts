@@ -33,6 +33,7 @@ import * as symbols from "../data/symbols.js";
 import { exportEverything, importBackup, isBackup, TOO_NEW } from "../data/backup.js";
 import { boardTotals, wipeEverything } from "../data/store.js";
 import { adopt, adopted, refusal } from "./adopt.js";
+import { travel } from "./history.svelte.js";
 import { ablage, folderName, wipeReaches } from "../data/folder.js";
 import { adoptFolder } from "../data/store.js";
 import type { Ablage } from "@lautstark/sicherung/ablage";
@@ -378,8 +379,10 @@ export async function importData(file: File): Promise<void> {
     // replaceLayout() was here and is wrong on both counts now: it would
     // write the restored board straight back under the version from before
     // the restore, which is this tab conflicting with itself.
-    await load();
-    await paintCollections();
+    await travel(async () => {
+      await load();
+      await paintCollections();
+    });
     dataLine = t("ui.data_imported", { boards: done.boards, symbols: done.symbols });
   } catch (error) {
     // The data layer has no language and answers with a code; this is where

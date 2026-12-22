@@ -32,7 +32,7 @@ import { t } from "../core/texts.js";
 import { confirmDialog } from "../shell/dialog.js";
 import { deletePage, inboundTo, opens, pageById, sharedColumn } from "./pages.js";
 import { effortByPage, pageEffort } from "./effort.js";
-import { at, board, commit } from "./standing.svelte.js";
+import { board, commit, stand } from "./standing.svelte.js";
 
 /**
  * What the buttons on this page do, counted, and only where there are any.
@@ -174,7 +174,7 @@ export async function askDelete(on: AppPage): Promise<boolean> {
   })) return false;
 
   deletePage(layout, on.id);
-  at.here = layout.pages[0]!.id;
+  stand(layout.pages[0]!.id);
   commit();
   return true;
 }

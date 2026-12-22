@@ -35,6 +35,7 @@ import { LANG } from "../core/boot.js";
 
 import { save } from "../core/save.js";
 import { paintOpenCollection } from "../shell/collections.js";
+import { moved } from "../shell/history.svelte.js";
 /* `t` from the runes wrapper rather than from core/texts.ts, because pageName()
  * below is drawn: it is the word on a row in the sidebar and on a link over the
  * board, and both have to move when the page changes language. See the head of
@@ -174,6 +175,14 @@ export function commit(): void {
   void save();
 }
 
+/** Stand on a page, and tell the browser's history. Every change of page that
+ *  is not a different Sammlung arriving - adopt() is that one - goes through
+ *  here, whatever caused it. */
+export function stand(id: string): void {
+  at.here = id;
+  moved();
+}
+
 /** Somebody chose a page - from the sidebar list, from an unfolded fact, or by
  *  following a button's corner. The one way in, so that the list and the board
  *  cannot disagree about where they are. */
@@ -181,7 +190,7 @@ export function goToPage(id: string): void {
   if (!pageById(board(), id)) return;
   const fromList = document.activeElement instanceof HTMLElement
     && document.activeElement.classList.contains("pagelist__item");
-  at.here = id;
+  stand(id);
   at.unfolded = null;
   at.wantFocus = fromList;
   render();

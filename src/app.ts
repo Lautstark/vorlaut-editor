@@ -41,14 +41,15 @@ import { openNamed } from "./shell/shelf.js";
 import { editorHole } from "./shell/holes.js";
 import { status } from "./shell/dom.js";
 import { t, applyTexts } from "./core/texts.js";
-import { load, wireConflict } from "./core/save.js";
+import { wireConflict } from "./core/save.js";
 import { editor, haveEditor, useEditors } from "./core/editor.js";
 import { diy } from "./editor-diy/editor.js";
 import DiyBoard from "./editor-diy/Board.svelte";
 import { app, wireEditor as wireApp } from "./editor-app/editor.js";
 import AppBoard from "./editor-app/Board.svelte";
-import { ensureCollection, nameIfUnnamed, paintCollections, wireCollections }
+import { ensureCollection, loadAddressed, nameIfUnnamed, paintCollections, wireCollections }
   from "./shell/collections.js";
+import { beginHistory } from "./shell/history.svelte.js";
 import { loadSources } from "./shell/picker.js";
 import { wireLanguage } from "./shell/voices.svelte.js";
 import { wireData, wireSymbolFolder } from "./shell/settings.svelte.js";
@@ -226,9 +227,12 @@ export function start(): void {
    * upgrade. */
   const boot = (): void => {
     void ensureCollection()
-      .then(load)
+      .then(loadAddressed)
       .then(nameIfUnnamed)
       .then(paintCollections)
+      // From here on the address follows the page, and Back is answered. Not
+      // before: a rescue sheet, and a boot that failed, stay out of it.
+      .then(beginHistory)
       // Last, so that it is still on the line when the page goes quiet: load()
       // clears the status on its way past, which is right of load().
       .then(sayCarried)

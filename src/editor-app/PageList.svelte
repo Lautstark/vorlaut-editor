@@ -20,7 +20,7 @@
   import { t } from "../shell/live.svelte.js";
   import { addPage, reachable } from "./pages.js";
   import { effortByPage } from "./effort.js";
-  import { at, board, commit, decimals, goToPage, page, pageName } from "./standing.svelte.js";
+  import { at, board, commit, decimals, goToPage, page, pageName, stand } from "./standing.svelte.js";
 
   /* board() inside each answer rather than held in a `$derived` - see the head
      of shell/live.svelte.ts. `pages` is a shallow copy for the same reason:
@@ -67,7 +67,7 @@
     const made = addPage(board());
     /* Straight onto it, so the name field over the board is the next thing
        under the hand - the page was made in order to be filled in. */
-    at.here = made.id;
+    stand(made.id);
     at.unfolded = null;
     at.wantFocus = false;
     at.wantName = true;
