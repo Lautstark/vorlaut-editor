@@ -252,6 +252,40 @@ test("a sheet closed by hand leaves no press of Back that does nothing", async (
   await on(page, "Food");
 });
 
+test("a reload right after a sheet closes is not cancelled, and Back still works", async ({ page }) => {
+  await kitchen(page);
+  await page.waitForTimeout(1200); // the save's debounce
+  await openSettings(page);
+  await page.evaluate(() => {
+    document.querySelector<HTMLElement>("#voiceClose")!.click();
+    setTimeout(() => location.reload());
+  });
+  await page.waitForEvent("load");
+  await on(page, "Drinks");
+  await back(page);
+  await on(page, "Food");
+});
+
+test("a question closed by hand, then Back: the sheet under it closes", async ({ page }) => {
+  await kitchen(page);
+  await askDeleteCollection(page);
+  await page.keyboard.press("Escape");
+  await expect(page.locator("dialog[open]")).toHaveCount(0);
+  await openSettings(page);
+  await page.evaluate(() => {
+    const asked = document.createElement("dialog");
+    document.body.append(asked);
+    asked.showModal();
+  });
+  await page.keyboard.press("Escape");
+  await expect(page.locator("#voices")).toBeVisible();
+  await back(page);
+  await expect(page.locator("#voices")).toBeHidden();
+  await on(page, "Drinks");
+  await back(page);
+  await on(page, "Food");
+});
+
 test("a sheet on the very first entry closes rather than leaving the site", async ({ page }) => {
   await page.goto("./");
   await expect(page.locator("#collectionList .collections__item--active")).toBeVisible();

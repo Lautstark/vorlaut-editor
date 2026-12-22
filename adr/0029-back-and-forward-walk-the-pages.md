@@ -35,7 +35,9 @@ open. The entry is replaced, or Back would meet it again on every press.
 **An open dialog has an entry of its own**, with the same address as the page
 under it. Back cannot be refused, only answered after the browser has moved —
 and from the first entry it has already left the site. So the entry has to be
-there before the press. Closing a sheet by hand steps back off it again. One
+there before the press. A sheet closed by hand leaves its entry spent: the next page
+or sheet takes it over, and Back steps over it. Stepping off it at once was
+built first, and the step cancelled a reload that came right behind it. One
 observer on the `open` attribute finds every `<dialog>`, whichever package drew
 it; nothing that opens one knows about this, and no package had to change.
 
@@ -49,8 +51,8 @@ the two disagree about which Sammlung is open. They run one after another in
 
 ## What it costs
 
-- Closing a sheet by hand leaves an entry in front, so the browser's Forward
-  button is lit and does nothing. Opening a sheet also drops whatever Forward
+- After Back has passed a closed sheet, the browser's Forward button has one
+  press in it that does nothing. Opening a sheet also drops whatever Forward
   held, as any new entry does.
 - An entry whose page was deleted is a press of Back that shows the start page,
   even where the start page is already on screen.

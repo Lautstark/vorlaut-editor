@@ -16,22 +16,25 @@
  * browser has already moved, and from the first entry it has left the site. So
  * every open dialog has an entry above the page's, with the same address, and
  * pressing Back takes that one off. `sheets` in history.state is how many
- * dialogs were open at an entry, and everything below follows from holding
- * that number and the number on screen together:
+ * dialogs were open at an entry.
  *
- *   more on screen, after a Back    close the difference, the newest first
- *   more on screen, otherwise       one was opened: add an entry
- *   fewer on screen                 one was closed by hand: step back off it
+ * Closing one by hand leaves its entry where it is, *spent*, and nothing is
+ * asked of the browser. The next page or the next sheet takes it over, so it
+ * is never anywhere but last, and Back steps over it. Stepping back at once
+ * was tidier and was wrong: history.go() answers later, and one still on its
+ * way cancels a reload - the reload a restore or "delete everything" ends in
+ * included, which would leave the old boards standing on screen.
  *
  * Every dialog in the product is a native <dialog>, whichever package drew it,
  * and close() is what its ✕ calls. So one observer on the `open` attribute
  * covers all of them and nothing that opens one has to know about this.
  *
- * ## Stepping back is asynchronous, so it is waited for
+ * ## Where a step is asked for, it is waited for
  *
- * history.go() answers later, through popstate, and a pushState() made in
- * between lands on whichever entry the browser has got to. `stepping` is that
- * wait: while it is up, entries queue in `owed`.
+ * Two spent entries under a new page are one too many, and only a step takes
+ * one off. A pushState() made before it is answered would land on whichever
+ * entry the browser has got to, so `stepping` is up until popstate says so and
+ * new entries queue in `owed`.
  */
 import { editor, haveEditor } from "../core/editor.js";
 import { held } from "./openCollection.js";
@@ -131,6 +134,10 @@ function step(by: number): void {
   history.go(-by);
 }
 
+/** The entry the browser was at when last looked: what a press of Back left. */
+let left = { sheets: 0, at: null as string | null };
+const look = (): void => { left = { sheets: sheetsHere(), at: addressed() }; };
+
 /** Bring the history into line with the screen. */
 function settle(): void {
   if (!ready) return;
@@ -138,17 +145,15 @@ function settle(): void {
     const there = sheetsHere();
     if (owed.length) {
       // A sheet's entry has done its work once the page under it has moved,
-      // so the new page takes its place rather than a step back and a push.
+      // so the new page takes its place.
       if (there > 1) step(there - 1);
       else if (there) history.replaceState({ sheets: 0 }, "", owed.shift());
       else history.pushState({ sheets: 0 }, "", owed.shift());
-      continue;
-    }
-    const here = open().length;
-    if (there > here) step(there - here);
-    else if (there < here) history.pushState({ sheets: there + 1 }, "");
-    else return;
+    } else if (there < open().length) {
+      history.pushState({ sheets: there + 1 }, "");
+    } else break;
   }
+  look();
 }
 
 /* --- Sheets ---------------------------------------------------------------- */
@@ -171,11 +176,8 @@ function watchSheets(): void {
       stack = stack.filter((one) => one !== target);
       if (target.open) stack.push(target);
     }
-    /* An open one has its entry before anybody can press Back at it. A closed
-       one waits a moment: a sheet that hands over to the next closes and opens
-       in one go, and that is no step back and forward again. */
-    if (open().length > sheetsHere()) settle();
-    else setTimeout(settle);
+    // At once, so that the entry is there before anybody can press Back at it.
+    settle();
   }).observe(document.body, { subtree: true, attributes: true, attributeFilter: ["open"] });
 }
 
@@ -189,11 +191,34 @@ export function useRestore(fn: Restore): void {
   restore = fn;
 }
 
+/** Up while Back is stepping over a spent entry. */
+let skipping: ReturnType<typeof setTimeout> | undefined;
+
 function popped(): void {
   const ours = stepping !== null;
+  const skipped = skipping !== undefined;
   if (stepping) clearTimeout(stepping);
+  clearTimeout(skipping);
   stepping = null;
-  if (!ours) for (const one of open().slice(sheetsHere()).reverse()) one.close();
+  skipping = undefined;
+
+  if (!ours) {
+    const there = sheetsHere();
+    const up = open();
+    // Off an entry a sheet had added, and onto one for the same page.
+    const down = !skipped && there < left.sheets && addressed() === left.at;
+    if (down && !up.length) {
+      /* The sheet was closed by hand, so the press was meant for the page. Where
+         there is nothing before it no answer comes, hence the timer. */
+      skipping = setTimeout(() => { skipping = undefined; }, 500);
+      look();
+      history.go(-(there + 1));
+      return;
+    }
+    // The newest first, and one at least: that is what was pressed for.
+    const over = Math.max(up.length - there, down ? 1 : 0);
+    for (const one of up.slice(up.length - over).reverse()) one.close();
+  }
   settle();
   if (owed.length || stepping) return;
   /* A step of this page's own changes nothing on screen, so where the two
@@ -234,6 +259,7 @@ function follow(): void {
 function correct(): void {
   const at = shown();
   if (at && at !== addressed()) history.replaceState(history.state, "", at);
+  look();
 }
 
 /** The page has booted and is standing where it means to. */
@@ -243,7 +269,7 @@ export function beginHistory(): void {
   window.addEventListener("popstate", popped);
   watchSheets();
   correct();
-  // An entry a sheet had added, reloaded: the sheet is gone.
+  // For a sheet that is open already.
   settle();
 }
 
