@@ -27,7 +27,7 @@
  * editor is a fact about the Sammlung, not about the page, and the sidebar
  * holds several Sammlungen at once.
  *
- * Seven members, and each is a question the shell genuinely has to ask rather
+ * Eight members, and each is a question the shell genuinely has to ask rather
  * than a general-purpose escape hatch:
  *
  *   blank()   a new Sammlung has to start as something, and what "empty" means
@@ -45,6 +45,8 @@
  *             the language moves.
  *   count()   how much is in one, for the list and for the delete question.
  *   unit      what that number counts, so the shell can put a word to it.
+ *   place     which of its pages is on screen, for the address. Absent on an
+ *             editor whose pages the address does not name.
  */
 import { shapeOf } from "./types.js";
 import type { GridSize, Layout, Shape, Target } from "./types.js";
@@ -82,6 +84,21 @@ export interface Editor {
    *  nouns take different articles, so the singular sentence differs in a word
    *  no plural rule reaches. */
   unit: string;
+  /** The editor's part of the address, and of the title over it (adr/0029).
+   *  Absent where the Sammlung is the whole of both. */
+  place?: EditorPlace;
+}
+
+/** Where an editor is standing, in words the shell can keep without knowing
+ *  what they name. */
+export interface EditorPlace {
+  /** The id of what is on screen. */
+  here(): string;
+  /** What that is called, fallback included. Read from an effect, so it has
+   *  to be drawn from the layout like anything else on screen. */
+  name(): string;
+  /** Go there, or to where this Sammlung starts if there is no such thing. */
+  stand(id: string | undefined): void;
 }
 
 /** One editor, and how to put it in the page.

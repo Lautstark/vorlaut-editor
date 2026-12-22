@@ -35,8 +35,8 @@ import { collectionPages } from "../shell/collections.js";
  * and an editor does not. */
 import { homeSymbol, homeSymbolSource, homeWord } from "../shell/homekey.js";
 import { collectionSheetPanel } from "../shell/voices.svelte.js";
-import { blankButton, blankPage } from "./pages.js";
-import { at, page, render } from "./standing.svelte.js";
+import { blankButton, blankPage, pageById } from "./pages.js";
+import { at, board, goToPage, page, pageName, render } from "./standing.svelte.js";
 import { sheetPanels } from "./panels.svelte.js";
 import AccessPanel from "./AccessPanel.svelte";
 import { collectionExportOptions } from "../shell/collectionExport.svelte.js";
@@ -129,7 +129,7 @@ function homeKey(row: number): AppButton {
 
 /* What the shell is handed, and the whole of what it may ask for.
  *
- * Seven members, and each one is a question the shell has that only this
+ * Eight members, and each one is a question the shell has that only this
  * target can answer - see core/editor.ts. app.ts registers this object against
  * the "app" target; nothing in src/shell/ imports this file, and
  * tests/unit/layers.test.ts is what says so.
@@ -248,6 +248,18 @@ export const app: Editor = {
   },
 
   unit: "button",
+
+  /* The page, by id: a rename must not break an entry in the browser's
+   * history, and the position moves whenever a page before it goes. */
+  place: {
+    here: () => page().id,
+    name: () => pageName(page()),
+    stand(id): void {
+      const layout = board();
+      const to = (id && pageById(layout, id)) || pageById(layout, layout.home);
+      if (to && to.id !== page().id) goToPage(to.id);
+    },
+  },
 
   /* The fixed words on the controls this editor owns, re-read on every
    * language switch like every other label. Only the ones in the markup:

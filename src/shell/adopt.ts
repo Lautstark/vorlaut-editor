@@ -20,6 +20,7 @@ import { MetaTalkRefused } from "../data/metatalk.js";
 import { ZipUnreadable } from "../data/zip.js";
 import { load } from "../core/save.js";
 import { paintCollections } from "./collections.js";
+import { travel } from "./history.svelte.js";
 import { t } from "../core/texts.js";
 import { reason } from "../core/errors.js";
 
@@ -42,13 +43,14 @@ export async function adopt(file: File, fallback: string): Promise<Adopted> {
   const read = await importBoard(file);
   const name = read.name.trim() || fallback.trim() || t("ui.collection_name");
 
-  const id = await createCollection(name, read.layout);
-  const pictures = await addSymbols(read.symbols);
-  await useCollection(id);
-  await load();
-  await paintCollections();
-
-  return { name, pictures };
+  return travel(async () => {
+    const id = await createCollection(name, read.layout);
+    const pictures = await addSymbols(read.symbols);
+    await useCollection(id);
+    await load();
+    await paintCollections();
+    return { name, pictures };
+  });
 }
 
 /** What just happened, in one line. */

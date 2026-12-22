@@ -9,6 +9,7 @@ import { homeSymbol, homeSymbolSource, takeHomeSymbol } from "./homekey.js";
 import { state } from "../core/state.js";
 import * as symbols from "../data/symbols.js";
 import { load, saveNow } from "../core/save.js";
+import { travel } from "./history.svelte.js";
 import { t } from "../core/texts.js";
 import { GRID, LANG, LANGUAGE_NAMES, LANGUAGES } from "../core/boot.js";
 import { isGrid } from "../core/types.js";
@@ -226,7 +227,6 @@ export async function create(): Promise<void> {
   // Dismissed. Nothing was written and nothing is said: a dialog somebody
   // closes should cost exactly what it looked like it would.
   if (!made) return;
-  await saveNow();
   const blank = editorFor(made.target).blank(made.grid);
   /* What was chosen while it was being made. blank() already starts a Sammlung
    * off at the page's language, so this only ever differs when somebody
@@ -248,10 +248,14 @@ export async function create(): Promise<void> {
    * a Sammlung cannot be born asking for a collection this browser has never
    * seen. */
   blank.symbolSource = symbols.activeSource();
-  const id = await createCollection(defaultName(), blank);
-  await useCollection(id);
-  await load();
-  await repaint();
+  const id = await travel(async () => {
+    await saveNow();
+    const fresh = await createCollection(defaultName(), blank);
+    await useCollection(fresh);
+    await load();
+    await repaint();
+    return fresh;
+  });
   // Straight into the name, selected: the first keystroke replaces the date it
   // was given. Focusing without selecting would make the invented name a chore
   // to delete rather than a suggestion to type over - which is `select`, true

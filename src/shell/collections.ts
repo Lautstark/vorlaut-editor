@@ -48,7 +48,7 @@ import {
   createCollection, deleteCollection, layoutOf, listCollections,
   renameCollection, useCollection,
 } from "../backend/index.js";
-import { editorFor, editorOf, FIRST_TARGET } from "../core/editor.js";
+import { editor, editorFor, editorOf, FIRST_TARGET } from "../core/editor.js";
 import { state } from "../core/state.js";
 import { load, saveNow } from "../core/save.js";
 import { t } from "../core/texts.js";
@@ -56,6 +56,8 @@ import { isGrid } from "../core/types.js";
 import type { Layout } from "../core/types.js";
 import { defaultName, held, nameOf, usePaint } from "./openCollection.js";
 import { showName } from "./nameField.svelte.js";
+import { inTurn, travel, useRestore } from "./history.svelte.js";
+import { readPlace, type Place } from "./place.js";
 import { closeOnPick, restoreColumn } from "./sidebar.svelte.js";
 
 /** The box the rows go in. Handed over by shell/Collections.svelte rather than
@@ -81,8 +83,12 @@ export async function writeName(typed: string): Promise<void> {
   const current = held.list.current;
   if (!current) return;
   try {
-    await renameCollection(current, typed.trim());
-    await paintCollections();
+    // In turn, so that the paint after it cannot land on top of a Sammlung
+    // that was opened while the name was being written.
+    await inTurn(async () => {
+      await renameCollection(current, typed.trim());
+      await paintCollections();
+    });
   } catch (error) {
     status(t("ui.save_failed", { error: reason(error) }));
   }
@@ -355,7 +361,11 @@ export async function nameIfUnnamed(): Promise<void> {
  * *after* load() had replaced state.layout - and it would write the old text
  * into the new Sammlung, under the new one's version.
  */
-async function open(id: string): Promise<void> {
+function open(id: string): Promise<void> {
+  return travel(() => switchTo(id));
+}
+
+async function switchTo(id: string): Promise<void> {
   if (id === held.list.current) return;
   await saveNow();
   await useCollection(id);
@@ -365,6 +375,41 @@ async function open(id: string): Promise<void> {
   // different things.
   await load();
   await paintCollections();
+}
+
+/** Back or Forward arrived at an entry: put on screen what it names.
+ *
+ * A page that is gone is the editor's to answer, with where the Sammlung
+ * starts. A Sammlung that is gone leaves the one that is open where it is.
+ * Either way the address is corrected afterwards - shell/history.svelte.ts. */
+async function restore(to: Place | null): Promise<void> {
+  if (!to) return;
+  try {
+    if (to.collection !== held.list.current) {
+      const { collections } = await listCollections();
+      if (!collections.some((one) => one.id === to.collection)) return;
+      await switchTo(to.collection);
+    }
+    editor().place?.stand(to.page);
+  } catch (error) {
+    status(t("ui.load_failed", { error: reason(error) }));
+  }
+}
+useRestore(restore);
+
+/** The first load: what the address names, or else what was open last.
+ *
+ * The store is only asked to change which one is open where the address says
+ * another, and that is not thrift. It is a write, and a write waits for the
+ * folder to have answered (adr/0027) - so an ordinary reload, where the two
+ * agree, still draws from the browser's copy at once. */
+export async function loadAddressed(): Promise<void> {
+  const to = readPlace(location.hash);
+  const { collections, current } = await listCollections();
+  const known = to && collections.some((one) => one.id === to.collection);
+  if (known && to.collection !== current) await useCollection(to.collection);
+  await load();
+  if (known) editor().place?.stand(to.page);
 }
 
 /** Gone, once somebody has said so to a question that named what goes.
@@ -403,12 +448,14 @@ export async function remove(): Promise<void> {
     danger: true,
   })) return;
 
-  await deleteCollection(id);
-  // Whatever the store made current, or a fresh one where it made nothing:
-  // load() seeds one when the list has been emptied, which is what a first
-  // visit gets and is a better answer than a page with nothing on it.
-  await load();
-  await paintCollections();
+  await travel(async () => {
+    await deleteCollection(id);
+    // Whatever the store made current, or a fresh one where it made nothing:
+    // load() seeds one when the list has been emptied, which is what a first
+    // visit gets and is a better answer than a page with nothing on it.
+    await load();
+    await paintCollections();
+  });
 }
 
 /* --- Wiring ------------------------------------------------------------------ */
